@@ -13,6 +13,7 @@ import {
   type BufferPolicyDenyReason,
 } from './buffer-policy';
 import { resolveDeviceLimits } from './device-limits';
+import { parseSessionPolicy, type SessionPolicyDenyReason } from './session-policy';
 
 export interface QuotaBucketDto {
   usedBytes: number;
@@ -42,6 +43,11 @@ export interface DeviceQuotaDto {
   bufferPolicy: BufferPolicy;
   /** ADR-0033 Р1: возобновлять сценарий доски при старте Студии (копия признака кабинета). */
   scenarioAutoResume: boolean;
+  /**
+   * Провод признака очистки сессии (#2736, M3 П7): `{ seq, sessionId, confirmedAt } | null`.
+   * В блоке s0 — только `null`; источник значения — блок машины.
+   */
+  sessionCleanup: null;
 }
 
 export interface DeviceMembraneContext {
@@ -62,6 +68,8 @@ export interface DeviceMembraneContext {
    * поля (старый кабинет) или иной тип — колонка не трогается.
    */
   scenarioAutoResume?: unknown;
+  /** Политика сессии (#2736, M1): сырой объект `{ enabled, durationMinutes, selectionLimit, criterion }`. */
+  sessionPolicy?: unknown;
 }
 
 /** Колонка признака возобновления — только из булева; иначе пусто (колонка остаётся как была). */
@@ -72,7 +80,7 @@ export function scenarioAutoResumeColumns(raw: unknown): { scenarioAutoResume?: 
 /** Исход разноски контекста: доменный отказ по гейту параметров — не исключение (12.08). */
 export type SyncMembraneContextResult =
   | { ok: true; device: Device; bufferPolicy: BufferPolicy }
-  | { ok: false; reason: BufferPolicyDenyReason };
+  | { ok: false; reason: BufferPolicyDenyReason | SessionPolicyDenyReason };
 
 /** Как политика ложится в строку прибора. `stop` — параметры в DB NULL, ничего не протекает. */
 function bufferPolicyColumns(policy: BufferPolicy) {
@@ -134,6 +142,10 @@ export class DevicesService {
       }
       policyColumns = bufferPolicyColumns(parsed.policy);
     }
+    const session = parseSessionPolicy(membraneContext?.sessionPolicy);
+    if (!session.ok) {
+      throw new BadRequestException(`session policy rejected: ${session.reason}`);
+    }
     const device = await this.prisma.device.create({
       data: {
         name,
@@ -152,6 +164,8 @@ export class DevicesService {
                 : {}),
               ...policyColumns,
               ...scenarioAutoResumeColumns(membraneContext.scenarioAutoResume),
+              ...session.columns,
+              ...(session.columns.sessionPolicyEnabled ? { sessionEnabledAt: new Date() } : {}),
             }
           : {}),
       },
@@ -204,8 +218,10 @@ export class DevicesService {
       if (!parsed.ok) return { ok: false, reason: parsed.reason };
       policyColumns = bufferPolicyColumns(parsed.policy);
     }
+    const session = parseSessionPolicy(membraneContext.sessionPolicy);
+    if (!session.ok) return { ok: false, reason: session.reason };
 
-    const device = await this.prisma.device.update({
+    const args = {
       where: { id: deviceId },
       data: {
         membraneId: membraneContext.membraneId,
@@ -220,8 +236,19 @@ export class DevicesService {
           : {}),
         ...policyColumns,
         ...scenarioAutoResumeColumns(membraneContext.scenarioAutoResume),
+        ...session.columns,
       },
-    });
+    };
+    // Включение сессий (#2736): ОДНА условная запись «политика ещё выключена» и включает, и ставит
+    // отметку; разноска в той же транзакции отметку не пишет — второе включение её не сдвинет.
+    const stamp = () =>
+      this.prisma.device.updateMany({
+        where: { id: deviceId, sessionPolicyEnabled: false },
+        data: { sessionPolicyEnabled: true, sessionEnabledAt: new Date() },
+      });
+    const device = session.columns.sessionPolicyEnabled === true
+      ? (await this.prisma.$transaction([stamp(), this.prisma.device.update(args)]))[1]
+      : await this.prisma.device.update(args);
     return { ok: true, device, bufferPolicy: this.effectivePolicyOf(device) };
   }
 
@@ -300,6 +327,7 @@ export class DevicesService {
       bufferPolicy: this.effectivePolicyOf(device),
       // Всё, кроме явного true, — ВЫКЛ: строка до миграции или порча не включают возобновление.
       scenarioAutoResume: device.scenarioAutoResume === true,
+      sessionCleanup: null,
     };
   }
 }

@@ -1,0 +1,110 @@
+# Новые миграции кабинета обязаны ПРИМЕНЯТЬСЯ, а не только читаться.
+#
+# Кабинет накатывает миграции на живую базу при выкатке (`prisma migrate deploy`): миграция,
+# проверенная только текстом, впервые применялась бы на проде. Проверка инкрементная: историческая
+# цепочка кабинета с нуля не накатывается (долг #2611), поэтому база ствола строится из схемы
+# базового коммита, поверх неё применяются только миграции, добавленные в PR, и итог сверяется
+# со схемой HEAD. Postgres той же мажорной версии, что в стеке кабинета
+# (packages/background-cabinet/docker-compose.yml: postgres:16-alpine).
+#
+# Чего НЕ доказывает: что историческая цепочка накатывается с нуля (#2611) и что миграция переживёт
+# настоящие строки прода — база здесь пустая, отказы, зависящие от данных, не ловятся.
+# Секреты не нужны — база одноразовая, учётные данные заданы здесь же. Триггер сужен по путям.
+
+name: Cabinet migrations
+
+on:
+  pull_request:
+    paths:
+      - 'packages/background-cabinet/prisma/**'
+      - '.github/workflows/cabinet-migrations.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: cabinet-migrations-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  apply:
+    name: Новые миграции кабинета применяются поверх схемы ствола
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: packages/background-cabinet
+    env:
+      DATABASE_URL: postgresql://membrana:membrana@127.0.0.1:5432/membrana_cabinet
+      PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: membrana
+          POSTGRES_PASSWORD: membrana
+          POSTGRES_DB: membrana_cabinet
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U membrana -d membrana_cabinet"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # нужна история: базовый коммит и список добавленных миграций
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # Не использовать cache: yarn в setup-node — на раннере это Yarn 1 и ломает шаг до Corepack.
+      - name: Enable Corepack (Yarn 4 из packageManager)
+        run: |
+          corepack enable
+          corepack prepare yarn@4.5.0 --activate
+          echo "YARN_CACHE_FOLDER=$(yarn config get cacheFolder)" >> "$GITHUB_ENV"
+
+      - name: Yarn Berry cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.YARN_CACHE_FOLDER }}
+          key: ${{ runner.os }}-yarn-${{ hashFiles('yarn.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-yarn-
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: База ствола — из схемы базового коммита, без исторической цепочки
+        run: |
+          BASE="${PR_BASE_SHA:-$(git merge-base origin/main HEAD)}"
+          echo "BASE=$BASE" >> "$GITHUB_ENV"
+          echo "базовый коммит: $BASE"
+          git show "$BASE:packages/background-cabinet/prisma/schema.prisma" > "$RUNNER_TEMP/base.prisma"
+          yarn prisma migrate diff --from-empty --to-schema-datamodel "$RUNNER_TEMP/base.prisma" --script > "$RUNNER_TEMP/base.sql"
+          yarn prisma db execute --file "$RUNNER_TEMP/base.sql" --url "$DATABASE_URL"
+          echo "база ствола построена: $(grep -c '^CREATE TABLE' "$RUNNER_TEMP/base.sql") таблиц из схемы $BASE"
+
+      - name: Накат миграций, добавленных в PR, по порядку
+        run: |
+          NEW="$(git diff --name-only --diff-filter=A "$BASE...HEAD" -- prisma/migrations | grep '/migration\.sql$' | sort || true)"
+          if [ -z "$NEW" ]; then echo "новых миграций нет — применять нечего"; exit 0; fi
+          while IFS= read -r f; do
+            echo "применяю: $f"
+            yarn prisma db execute --file "$GITHUB_WORKSPACE/$f" --url "$DATABASE_URL" || { echo "::error file=$f::миграция не применилась: $f"; exit 1; }
+          done <<< "$NEW"
+
+      # `migrate diff --exit-code` падает кодом 2, если база не равна схеме; `--script` печатает разницу.
+      - name: Сверка — база после новых миграций равна схеме HEAD
+        run: |
+          yarn prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --script --exit-code || { echo "::error::база после новых миграций НЕ равна схеме HEAD — разница выше"; exit 1; }
+          echo "расхождений нет: база равна схеме HEAD"
