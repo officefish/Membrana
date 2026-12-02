@@ -92,6 +92,28 @@ describe('служба политики сессии: запись → разн�
     expect(store.session).toEqual({ membraneId: 'm-1', ...BODY, binding: true });
     expect(prisma.membraneSessionPolicy.upsert).toHaveBeenCalledTimes(1);
   });
+
+  it('порядок несущий: рассылка идёт ПОСЛЕ успешной записи — не раньше и не вместо неё', async () => {
+    const { service, prisma, fanout } = make();
+    await service.setMembranePolicy('m-1', { ...BODY, binding: false });
+    const [written] = prisma.membraneSessionPolicy.upsert.mock.invocationCallOrder;
+    const [fanned] = fanout.syncAllNodes.mock.invocationCallOrder;
+    expect(written).toBeLessThan(fanned!);
+
+    const failing = make();
+    failing.prisma.membraneSessionPolicy.upsert.mockRejectedValueOnce(new Error('db down'));
+    await expect(failing.service.setMembranePolicy('m-1', { ...BODY, binding: false })).rejects.toThrow('db down');
+    expect(failing.fanout.syncAllNodes).not.toHaveBeenCalled();
+  });
+
+  it('рассылка бросила (как у политики буфера — исключение уходит наружу): запись уже сделана и остаётся', async () => {
+    const { service, prisma, fanout, store } = make();
+    fanout.syncAllNodes.mockRejectedValueOnce(new Error('fanout down'));
+    await expect(service.setMembranePolicy('m-1', { ...BODY, binding: true })).rejects.toThrow('fanout down');
+    expect(prisma.membraneSessionPolicy.upsert).toHaveBeenCalledTimes(1);
+    expect(store.session).toEqual({ membraneId: 'm-1', ...BODY, binding: true });
+    expect(await service.readMembranePolicy('m-1')).toEqual({ sessionPolicy: BODY, binding: true, isDefault: false });
+  });
 });
 
 describe('миграция и схема — текстом', () => {
