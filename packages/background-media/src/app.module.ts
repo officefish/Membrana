@@ -19,6 +19,7 @@ import { LinearSnapshotModule } from './linear-snapshot/linear-snapshot.module';
 import { FirebatNodeModule } from './modules/firebat-node';
 import { PluginResultsBridgeModule } from './modules/plugin-results-bridge/plugin-results-bridge.module';
 import { DeployPreflightModule } from './modules/deploy-preflight/deploy-preflight.module';
+import { BufferFullCloseModule } from './modules/recording-sessions/close/buffer-full-close.module';
 import { DowngradeArchiveModule } from './modules/downgrade-archive/downgrade-archive.module';
 import { RecordingSessionLifecycleModule } from './modules/recording-sessions/lifecycle/recording-session-lifecycle.module';
 
@@ -77,6 +78,7 @@ const testImports =
     PluginResultsBridgeModule,
     DeployPreflightModule,
     FirebatNodeModule,
+    BufferFullCloseModule,
     DowngradeArchiveModule,
     RecordingSessionLifecycleModule,
   ],

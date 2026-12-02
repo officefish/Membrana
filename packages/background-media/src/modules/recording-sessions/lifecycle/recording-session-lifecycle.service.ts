@@ -7,6 +7,7 @@
  * нет: захват, лиз и открытие — условными записями в БД (П12). Строки `idle` не бывает. Наружу — только счёт.
  */
 import { Injectable, Logger } from '@nestjs/common';
+import { requestCloseOnFullBuffers } from '../close/buffer-full-close';
 import type { Prisma, RecordingSession } from '../../../prisma/client';
 
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -61,6 +62,7 @@ export class RecordingSessionLifecycleService {
   /** Один тик. Отказ одного прибора остальных не обрывает: считается в `errors`. */
   async tick(now: Date): Promise<TickReport> {
     const report: TickReport = { opened: 0, requested: 0, captured: 0, jobsCreated: 0, skipped: 0, errors: 0, skipReasons: [] };
+    report.requested += await requestCloseOnFullBuffers(now);
     const devices = await this.prisma.device.findMany({
       where: { OR: [{ sessionPolicyEnabled: true }, { recordingSessions: { some: { state: { in: ['running', 'pause'] } } } }] },
       select: DEVICE_SELECT,

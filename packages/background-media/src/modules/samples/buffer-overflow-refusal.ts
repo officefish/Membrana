@@ -41,7 +41,7 @@ export type DeviceBufferFullReason = (typeof BUFFER_OVERFLOW_REASONS)['DEVICE_BU
  * Чеканка: ось квоты → причина. Единственная связь «субъект ↔ литерал» на сервере.
  * `satisfies` — типовая сверка со словарём, не объявление нового типа.
  */
-const REASON_BY_SUBJECT = {
+export const REASON_BY_SUBJECT = {
   buffer: 'device_buffer_full',
   userStorage: 'user_storage_full',
 } as const satisfies Record<QuotaSubject, BufferOverflowReason>;
