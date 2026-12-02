@@ -5,7 +5,8 @@
  * Порчи, проверенные красным: `>=` вместо `>` на нижней границе окна → «границы окна»; нижняя граница из
  * `startedAt` вместо `closedAt` предыдущей → «вторая сессия»; сортировка отказа по возрастанию → «отказ замера»;
  * снять проверку фазы задания → «повтор тика — no-op»; ключ всегда включён → «live_off / waiting_live»;
- * помеченные только из окна → «помеченная до включения — в помеченных».
+ * помеченные только из окна → «помеченная до включения — в помеченных»; звать измеритель и на пустом наборе →
+ * оба зуба «пустой набор кандидатов»; положить в строку остатка `createdAt` → «форма снимка остатка».
  */
 import 'reflect-metadata';
 
@@ -21,6 +22,8 @@ vi.mock('@membrana/plugin-handlers', async (orig) => {
       measure.calls.push(args);
       const ids = args[3] as string[];
       if (ids.includes('boom')) throw new Error('blob unreadable');
+      // Как настоящий измеритель: пустой набор — отказ `empty-set`. Исполнитель обязан до него не доходить.
+      if (ids.length === 0) return { candidates: [], refusal: { reason: 'empty-set', detail: 'набор проб пуст — мерить нечего' } };
       if (measure.refuse) return { candidates: [], refusal: { reason: 'nothing-decodable', detail: 'ни одна не раскодировалась' } };
       return { candidates: ids.filter((id) => id in measure.loud).map((sampleId) => ({ sampleId, deltaDb: measure.loud[sampleId] })), refusal: null };
     },
@@ -152,6 +155,27 @@ describe('исполнитель: сухой ход первой сессии', 
     const w = make({ sessions, jobs: [job('s2')], samples: [smp('prevEdge', T(60)), smp('gap', T(65)), smp('in', T(80)), smp('pause', T(121))] });
     await w.runner.runPendingCloseJobs(T(130));
     expect(w.jobs[0]).toMatchObject({ selectedIds: ['gap', 'in'], storageRefs: [ref('prevEdge')] });
+  });
+
+  it.each([
+    ['в окне только помеченные', () => [smp('old', T(-30)), smp('keep', T(10), { notes: 'keep' }), smp('lab', T(20), { label: 'not_drone' }), smp('pause', T(61))], ['keep', 'lab'], [ref('old')]],
+    ['до closedAt в буфере нет ничего', () => [smp('pause', T(61))], [], []],
+  ])('пустой набор кандидатов (%s): измеритель не зовётся, закрытие без отказа и без пометки «без замера»', async (_name, samples, pinnedIds, storageRefs) => {
+    const w = make({ sessions: [sess('s1', 1)], jobs: [job('s1')], samples: samples() });
+    expect(await w.runner.runPendingCloseJobs(NOW)).toEqual({ jobsRun: 1 });
+    expect(measure.calls).toEqual([]);
+    expect(w.jobs[0]).toMatchObject({ phase: 'folder', status: 'waiting_live', attempt: 0, lastError: null, selectedIds: [], pinnedIds, storageRefs });
+    expect(w.jobs[0]!.outcomes).toEqual({ selected: 0, pinned: pinnedIds.length, remainder: storageRefs.length, selectionMode: 'measured', measureSkipped: 0, roundsUnordered: 0, refusal: null });
+    expect(w.sessions[0]).toMatchObject({ pauseReason: 'live_off', selectionMode: 'measured' });
+  });
+
+  it('форма снимка остатка: каждая строка — ровно { id, storageRef }, без времени, пометки и иных ключей', async () => {
+    measure.loud = { a: 5, b: 9, c: 7, edge: 1 };
+    const w = make({ sessions: [sess('s1', 1)], jobs: [job('s1')], samples: firstBuffer() });
+    await w.runner.runPendingCloseJobs(NOW);
+    const refs = w.jobs[0]!.storageRefs as Record<string, unknown>[];
+    expect(refs).toEqual([ref('old'), ref('a'), ref('d'), ref('edge')]);
+    for (const entry of refs) expect(Object.keys(entry).sort()).toEqual(['id', 'storageRef']);
   });
 });
 
