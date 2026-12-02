@@ -70,9 +70,12 @@ export class BufferFullCloseRequester implements OnModuleInit {
   /** По каждой идущей сессии без просьбы: буфер дошёл до порога остановки — та же просьба. Сбой прибора соседей не держит. */
   async requestOnThreshold(now: Date): Promise<number> {
     const { stopDecision } = await loadCore();
-    const running = await this.prisma.recordingSession.findMany({ where: { state: 'running', closeRequestReason: null }, select: { deviceId: true } });
+    const running = await this.prisma.recordingSession.findMany({ where: { state: 'running', closeRequestReason: null }, select: { deviceId: true, startedAt: true, policySnapshot: true } });
     let requested = 0;
-    for (const { deviceId } of running) {
+    for (const { deviceId, startedAt, policySnapshot } of running) {
+      // Срок уже истёк — порог молчит (П8): шаг срока этим же тиком попросит `duration` с границей на сроке, а не «сейчас».
+      const minutes = (policySnapshot as { durationMinutes?: number } | null)?.durationMinutes ?? Number.NaN;
+      if (startedAt.getTime() + minutes * 60_000 <= now.getTime()) continue;
       try {
         const { buffer } = await this.devices.getQuota(deviceId);
         if (stopDecision({ usedBytes: buffer.usedBytes, limitBytes: buffer.limitBytes }).action === 'stop') requested += await requestCloseOnBufferFull(this.prisma, deviceId, now);

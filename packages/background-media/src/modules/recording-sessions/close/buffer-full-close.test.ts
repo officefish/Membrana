@@ -4,7 +4,7 @@
  * Порчи, проверенные красным: снять `closeRequestReason: null` из условия просьбы → «вторая просьба время не двигает»
  * и «чужая причина не перезаписывается»; снять `state: running` → «сессия в паузе — no-op»; `>=` вместо `>` в
  * предикате → «проба ровно на границе»; снять из предиката «выбранная в буфере» → «даже если время позже границы»;
- * порог `warn` вместо `stop` → «ниже порога — тишина».
+ * порог `warn` вместо `stop` → «ниже порога — тишина»; снять пропуск истёкшего срока → «срок против порога».
  */
 import 'reflect-metadata';
 
@@ -83,6 +83,16 @@ describe('порог буфера на тике', () => {
     expect(await lifecycle.tick(T(31))).toMatchObject({ requested: 1, captured: 1, jobsCreated: 1, errors: 0 });
     expect(sessions[0]).toMatchObject({ state: 'pause', pauseReason: 'awaiting_release', closeReason: 'device_buffer_full', closedAt: T(31) });
     expect(sessions[1]).toMatchObject({ state: 'running', closeRequestReason: null });
+  });
+});
+
+describe('срок против порога в одном тике (П8)', () => {
+  it('буфер на пороге и срок истёк → причина duration с границей на сроке; срок не истёк → device_buffer_full с границей «сейчас»', async () => {
+    const { requester, lifecycle, sessions } = make([session('late', { startedAt: T(-300) }), session('fresh')], { late: 990, fresh: 990 });
+    requester.onModuleInit();
+    expect(await lifecycle.tick(T(30))).toMatchObject({ requested: 2, captured: 2, errors: 0 });
+    expect(sessions[0]).toMatchObject({ closeRequestReason: 'duration', closeReason: 'duration', closeRequestedAt: T(-60), closedAt: T(-60) });
+    expect(sessions[1]).toMatchObject({ closeRequestReason: 'device_buffer_full', closeReason: 'device_buffer_full', closedAt: T(30) });
   });
 });
 
