@@ -1,10 +1,11 @@
-import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma, type Device, type DeviceKind } from '../../prisma/client';
 import type { AppConfig } from '../../config/env.schema';
 import { APP_CONFIG } from '../../config/config.tokens';
 import { TARIFF_DATASET_SYSTEM_KEY } from '../../lib/collection-ids';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NodeKeyService } from '../firebat-node/node-key.service';
+import { SessionCleanupSource, type SessionCleanup } from '../recording-sessions/doors/session-cleanup.source';
 import {
   SMART_CLEANUP_UNAVAILABLE_REASON,
   explainBufferPolicy,
@@ -47,7 +48,7 @@ export interface DeviceQuotaDto {
    * Провод признака очистки сессии (#2736, M3 П7): `{ seq, sessionId, confirmedAt } | null`.
    * В блоке s0 — только `null`; источник значения — блок машины.
    */
-  sessionCleanup: null;
+  sessionCleanup: SessionCleanup | null;
 }
 
 export interface DeviceMembraneContext {
@@ -96,6 +97,7 @@ export class DevicesService {
     private readonly prisma: PrismaService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly nodeKeys: NodeKeyService,
+    @Optional() private readonly sessionCleanup?: SessionCleanupSource,
   ) {}
 
   private readonly logger = new Logger(DevicesService.name);
@@ -327,7 +329,7 @@ export class DevicesService {
       bufferPolicy: this.effectivePolicyOf(device),
       // Всё, кроме явного true, — ВЫКЛ: строка до миграции или порча не включают возобновление.
       scenarioAutoResume: device.scenarioAutoResume === true,
-      sessionCleanup: null,
+      sessionCleanup: (await this.sessionCleanup?.latestFor(deviceId)) ?? null,
     };
   }
 }
