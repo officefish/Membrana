@@ -53,16 +53,19 @@ describe('гейт записи: границы и закрытый список
   });
 });
 
-function make(over: { session?: Record<string, unknown>; sync?: { updated: number; failed: number } } = {}) {
-  const store = { session: over.session ?? null };
+function make(over: { session?: Record<string, unknown>; node?: unknown; sync?: { updated: number; failed: number } } = {}) {
+  const store = { session: over.session ?? null, device: { nodeId: 'n-1', ...OWN } as Record<string, unknown> };
+  const node = 'node' in over ? over.node : { id: 'n-1', membrane: { id: 'm-1', userId: 'u-1' }, device: store.device };
   const prisma = {
+    node: { findUnique: vi.fn(async () => node) },
     membraneSessionPolicy: {
       findUnique: vi.fn(async () => store.session),
       upsert: vi.fn(async ({ create }: { create: Record<string, unknown> }) => (store.session = create)),
     },
-    device: { update: vi.fn() },
+    device: { update: vi.fn(async ({ data }: { data: Record<string, unknown> }) => Object.assign(store.device, data)) },
   };
-  const fanout = { syncAllNodes: vi.fn(async () => over.sync ?? { updated: 1, failed: 0 }) };
+  const sync = over.sync ?? { updated: 1, failed: 0 };
+  const fanout = { syncAllNodes: vi.fn(async () => sync), syncNode: vi.fn(async () => sync) };
   return { service: new MembraneSessionPolicyService(prisma as never, fanout as never), prisma, fanout, store };
 }
 
@@ -91,6 +94,42 @@ describe('служба политики сессии: запись → разн�
     expect(await service.setMembranePolicy('m-1', { ...BODY, binding: true })).toMatchObject({ ok: true, contextSync: { updated: 0, failed: 1 } });
     expect(store.session).toEqual({ membraneId: 'm-1', ...BODY, binding: true });
     expect(prisma.membraneSessionPolicy.upsert).toHaveBeenCalledTimes(1);
+  });
+
+  it('прибор: запись в свои колонки и разноска на ЭТОТ прибор; чтение называет, чья строка действует', async () => {
+    const { service, fanout, store } = make();
+    expect(await service.setNodePolicy('u-1', 'n-1', BODY)).toEqual({ ok: true, nodeId: 'n-1', sessionPolicy: BODY, contextSync: { updated: 1, failed: 0 } });
+    expect(store.device).toMatchObject({ sessionPolicyEnabled: true, sessionPolicyDurationMinutes: 120, sessionPolicySelectionLimit: 300, sessionPolicyCriterion: 'spectral-variety' });
+    expect(fanout.syncNode).toHaveBeenCalledWith('m-1', 'n-1');
+    expect(await service.readNodePolicy('u-1', 'n-1')).toEqual({ nodeId: 'n-1', sessionPolicy: BODY, effectiveSessionPolicy: BODY, subject: 'device' });
+  });
+
+  it('прибор: негодное тело → отказ гейта, ни записи, ни разноски', async () => {
+    const { service, prisma, fanout } = make();
+    expect(await service.setNodePolicy('u-1', 'n-1', { ...BODY, selectionLimit: 10001 })).toEqual({ ok: false, reason: 'selection_limit_out_of_range' });
+    expect(prisma.device.update).not.toHaveBeenCalled();
+    expect(fanout.syncNode).not.toHaveBeenCalled();
+  });
+
+  it('прибор: привязка стоит → binding_active, действует мембрана; не сопряжён → node_not_paired; чужой → 403; нет узла → 404', async () => {
+    const bound = make({ session: { ...SHARED, binding: true } });
+    expect(await bound.service.setNodePolicy('u-1', 'n-1', BODY)).toEqual({ ok: false, reason: 'binding_active' });
+    expect(bound.prisma.device.update).not.toHaveBeenCalled();
+    expect(await bound.service.readNodePolicy('u-1', 'n-1')).toMatchObject({ sessionPolicy: OWN_POLICY, effectiveSessionPolicy: SHARED, subject: 'membrane' });
+    const unpaired = make({ node: { id: 'n-1', membrane: { id: 'm-1', userId: 'u-1' }, device: null } });
+    expect(await unpaired.service.setNodePolicy('u-1', 'n-1', BODY)).toEqual({ ok: false, reason: 'node_not_paired' });
+    await expect(make().service.setNodePolicy('u-2', 'n-1', BODY)).rejects.toMatchObject({ status: 403 });
+    await expect(make({ node: null }).service.readNodePolicy('u-1', 'n-1')).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('прибор: несопряжённый узел — запись отвечает node_not_paired и при стоящей привязке; чтение отдаёт умолчания', async () => {
+    const node = { id: 'n-1', membrane: { id: 'm-1', userId: 'u-1' }, device: null };
+    const bound = make({ node, session: { ...SHARED, binding: true } });
+    expect(await bound.service.setNodePolicy('u-1', 'n-1', BODY)).toEqual({ ok: false, reason: 'node_not_paired' });
+    expect(await make({ session: { ...SHARED, binding: true } }).service.setNodePolicy('u-1', 'n-1', BODY)).toEqual({ ok: false, reason: 'binding_active' });
+    const own = { nodeId: 'n-1', sessionPolicy: DEFAULT_SESSION_POLICY };
+    expect(await make({ node }).service.readNodePolicy('u-1', 'n-1')).toEqual({ ...own, effectiveSessionPolicy: DEFAULT_SESSION_POLICY, subject: 'device' });
+    expect(await bound.service.readNodePolicy('u-1', 'n-1')).toEqual({ ...own, effectiveSessionPolicy: SHARED, subject: 'membrane' });
   });
 
   it('порядок несущий: рассылка идёт ПОСЛЕ успешной записи — не раньше и не вместо неё', async () => {
