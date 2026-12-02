@@ -41,6 +41,14 @@ export const envSchema = z.object({
     .string()
     .optional()
     .transform((v) => !(v === 'false' || v === '0')),
+  /**
+   * Тик сессий записи (#2736, M3 П1): cron office раз в минуту →
+   * `POST {MEDIA_API_URL}/v1/internal/recording-sessions/tick`. Выключен (умолчание) = media не зовём.
+   */
+  RECORDING_SESSIONS_TICK_ENABLED: z
+    .string()
+    .optional()
+    .transform((v) => v === 'true' || v === '1'),
   GITHUB_TOKEN: z.string().min(1, 'GITHUB_TOKEN is required'),
   GITHUB_OWNER: z.string().min(1, 'GITHUB_OWNER is required'),
   GITHUB_REPO: z.string().min(1, 'GITHUB_REPO is required'),

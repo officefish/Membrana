@@ -58,6 +58,8 @@ export class DevicesController {
       ...(membrane.bufferPolicy !== undefined ? { bufferPolicy: membrane.bufferPolicy } : {}),
       // ADR-0033 Р1: сырым — сервис пишет колонку только из булева.
       ...(membrane.scenarioAutoResume !== undefined ? { scenarioAutoResume: membrane.scenarioAutoResume } : {}),
+      // Политика сессии (#2736, M1): объект сырым — границы и чужие ключи судит сервис.
+      ...(membrane.sessionPolicy !== undefined ? { sessionPolicy: membrane.sessionPolicy } : {}),
     };
   }
 

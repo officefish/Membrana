@@ -32,3 +32,21 @@ describe('parseEnv', () => {
     expect(cfg.SWAGGER_ENABLED).toBe(true);
   });
 });
+
+describe('SESSION_PURGE_LIVE_ENABLED (#2736, M3 П11)', () => {
+  const base = { API_INTERNAL_TOKEN: 'tok', DATABASE_URL: 'postgresql://localhost/db' };
+
+  it('по умолчанию выключен; опечатка и чужой ключ уборщика его не включают', () => {
+    expect(parseEnv(base).SESSION_PURGE_LIVE_ENABLED).toBe(false);
+    for (const v of ['', 'yes', 'TRUE', 'false', '0']) {
+      expect(parseEnv({ ...base, SESSION_PURGE_LIVE_ENABLED: v }).SESSION_PURGE_LIVE_ENABLED).toBe(false);
+    }
+    expect(parseEnv({ ...base, PURGE_LIVE_ENABLED: 'true' }).SESSION_PURGE_LIVE_ENABLED).toBe(false);
+  });
+
+  it('включается только явным true/1', () => {
+    for (const v of ['true', '1']) {
+      expect(parseEnv({ ...base, SESSION_PURGE_LIVE_ENABLED: v }).SESSION_PURGE_LIVE_ENABLED).toBe(true);
+    }
+  });
+});
