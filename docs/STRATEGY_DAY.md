@@ -1,4 +1,4 @@
-<!-- Сгенерировано: 2026-11-21T07:08:53.228Z (node scripts/strategy-day.mjs) -->
+<!-- Сгенерировано: 2026-12-02T07:16:24.265Z (node scripts/strategy-day.mjs) -->
 <!-- Детерминированный горизонт дня #592; без сети/LLM. Источник вехи: docs/strategy/day-horizon.json -->
 <!-- angelina {"author":"human","guard":"angelina","readAt":{}} -->
 

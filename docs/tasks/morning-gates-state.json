@@ -1,25 +1,24 @@
 {
   "magistralOptions": [
-    "node-permanent-duty",
-    "cabinet-hardening",
-    "real-raid-detection"
+    "assets-container",
+    "chart-list-plugin",
+    "detection-alarm-loop-refactor"
   ],
-  "frozenDigest": "491aad5b8d91ca60c57a8f189cc53310d5adffe18fe04c5a2e8ec1ecd8b232a8",
-  "magistral": "node-permanent-duty",
+  "frozenDigest": "c513df424d2ccefd0500d4e68578d043c42464b36af4b5f9d73a58bdedc97fd7",
+  "magistral": "recording-sessions",
   "swallow": {
-    "draftDigest": "22de1c48d1cdb676419f17c48465da6a7d32ae5a32fe40be980a1f2b800eda2c",
-    "draftFile": "docs/comms/drafts/swallow-evening-2026-11-21.md",
+    "draftDigest": "eea5a45a36af90d33bbc8e979960eefd5593ac4e8482f045607e221aae51d960",
+    "draftFile": "docs/comms/drafts/swallow-day-2026-12-02.md",
     "ownerAck": true,
-    "day": "2026-11-21",
-    "claimsProbe": {
-      "verdict": "hard",
-      "protocol": "docs/seanses/team-evening-feedback-2026-11-21.md",
-      "sha": "9022db5a5a09",
-      "at": "2026-11-21T20:36:30.602Z"
-    },
-    "gate": "evening:partner-swallow"
+    "day": "2026-12-02"
   },
-  "day": "2026-11-21",
-  "magistralChosenAt": "2026-11-21",
-  "magistralAuthor": "snapshot"
+  "day": "2026-12-02",
+  "magistralChosenAt": "2026-12-02",
+  "magistralAuthor": "human",
+  "magistralManual": {
+    "at": "2026-12-02",
+    "chosen": "recording-sessions",
+    "snapshotDigest": "c513df424d2ccefd0500d4e68578d043c42464b36af4b5f9d73a58bdedc97fd7",
+    "inSnapshot": false
+  }
 }

@@ -1,5 +1,5 @@
 {
-  "date": "2026-11-21",
+  "date": "2026-12-02",
   "findings": [
     {
       "pkg": "@babel/core",
@@ -548,6 +548,13 @@
       "url": "https://github.com/advisories/GHSA-p2f4-r6v6-j797"
     },
     {
+      "pkg": "cross-spawn",
+      "id": "1250823",
+      "severity": "critical",
+      "issue": "cross-spawn: Command injection on Windows when spawning batch files",
+      "url": "https://github.com/advisories/GHSA-ghv9-86vm-4v8m"
+    },
+    {
       "pkg": "deepmerge-ts",
       "id": "1145093",
       "severity": "high",
@@ -651,6 +658,13 @@
       "severity": "high",
       "issue": "Socket.IO: Engine.IO Protocol Revision Mismatch DoS",
       "url": "https://github.com/advisories/GHSA-2gc4-cqfq-p2gv"
+    },
+    {
+      "pkg": "engine.io",
+      "id": "1250824",
+      "severity": "high",
+      "issue": "Socket.IO: Engine.IO DoS via unhandled upgrade error",
+      "url": "https://github.com/advisories/GHSA-v775-f652-7rv6"
     },
     {
       "pkg": "esbuild",
@@ -927,10 +941,17 @@
     },
     {
       "pkg": "glob",
-      "id": "1244013",
+      "id": "1250742",
       "severity": "moderate",
       "issue": "Glob: AbortSignal cancellation bypass allows post-timeout filesystem traversal",
       "url": "https://github.com/advisories/GHSA-3g3m-2fjr-6pw4"
+    },
+    {
+      "pkg": "glob",
+      "id": "1250818",
+      "severity": "moderate",
+      "issue": "Glob : `ignore` patterns lack the braceExpandMax limit applied to `pattern`",
+      "url": "https://github.com/advisories/GHSA-qxr8-q827-836c"
     },
     {
       "pkg": "glob",
@@ -1080,6 +1101,13 @@
       "url": "https://github.com/advisories/GHSA-g3hv-75wg-m249"
     },
     {
+      "pkg": "minimatch",
+      "id": "1251034",
+      "severity": "moderate",
+      "issue": "minimatch: minimatch.escape() output matches more or less than the literal input",
+      "url": "https://github.com/advisories/GHSA-c859-jr93-m5j4"
+    },
+    {
       "pkg": "music-metadata",
       "id": "1114969",
       "severity": "high",
@@ -1092,13 +1120,6 @@
       "severity": "moderate",
       "issue": "music-metadata: MP4 stsd sample-entry size==0 causes a synchronous infinite loop (DoS) — unreleased regression on master",
       "url": "https://github.com/advisories/GHSA-f94x-6692-553q"
-    },
-    {
-      "pkg": "music-metadata",
-      "id": "1241692",
-      "severity": "moderate",
-      "issue": "music-metadata: Uncontrolled memory allocation in APEv2 parser",
-      "url": "https://github.com/advisories/GHSA-53v6-4h7p-p4gj"
     },
     {
       "pkg": "music-metadata",
@@ -1120,6 +1141,13 @@
       "severity": "moderate",
       "issue": "music-metadata: uncatchable process crash parsing a crafted `.dsf` (residual of GHSA-v6c2-xwv6-8xf7)",
       "url": "https://github.com/advisories/GHSA-8j4c-6x6g-rq3j"
+    },
+    {
+      "pkg": "music-metadata",
+      "id": "1250973",
+      "severity": "moderate",
+      "issue": "music-metadata: Uncontrolled memory allocation in APEv2 parser",
+      "url": "https://github.com/advisories/GHSA-53v6-4h7p-p4gj"
     },
     {
       "pkg": "nanoid",
@@ -1267,6 +1295,104 @@
       "severity": "high",
       "issue": "node-tar: Uncontrolled recursion in mapHas/filesFilter allows uncatchable stack-overflow DoS via crafted long-path tar with member selection",
       "url": "https://github.com/advisories/GHSA-r292-9mhp-454m"
+    },
+    {
+      "pkg": "tar",
+      "id": "1251100",
+      "severity": "high",
+      "issue": "node-tar: Symlink containment bypass via nested symlink + '..' (lexical linkpath check)",
+      "url": "https://github.com/advisories/GHSA-mhqm-9wj8-w7r4"
+    },
+    {
+      "pkg": "tar",
+      "id": "1251101",
+      "severity": "high",
+      "issue": "node-tar: Symlink linkpath containment bypass via entry paths ending in '/.'",
+      "url": "https://github.com/advisories/GHSA-jmj2-9c5q-vw73"
+    },
+    {
+      "pkg": "tar",
+      "id": "1251102",
+      "severity": "high",
+      "issue": "node-tar: SymbolicLink extraction escapes the extraction directory on non-Windows hosts via a backslash separator differential",
+      "url": "https://github.com/advisories/GHSA-hqgx-p3r3-2cfg"
+    },
+    {
+      "pkg": "tar",
+      "id": "1251103",
+      "severity": "high",
+      "issue": "node-tar: Symlink linkpath escape check is lexical: '..' after an in-archive symlink creates symlinks outside the extraction directory",
+      "url": "https://github.com/advisories/GHSA-gvrf-jx37-rjv5"
+    },
+    {
+      "pkg": "tar",
+      "id": "1251105",
+      "severity": "high",
+      "issue": "node-tar: Symlink target escapes the extraction directory through an in-archive symlink chain",
+      "url": "https://github.com/advisories/GHSA-4pf9-5fpx-xmr6"
+    },
+    {
+      "pkg": "tar",
+      "id": "1251106",
+      "severity": "high",
+      "issue": "node-tar: Symlink containment bypass via chained symlinks lets tar.x() create links that resolve outside the extraction directory (regression since 7.5.5)",
+      "url": "https://github.com/advisories/GHSA-3wwj-8j6r-q339"
+    },
+    {
+      "pkg": "tar",
+      "id": "1251110",
+      "severity": "high",
+      "issue": "node-tar: Incomplete NUL-byte truncation in ustar, GNU, and PAX names causes name differentials and async crashes",
+      "url": "https://github.com/advisories/GHSA-wpwg-r92p-fjjh"
+    },
+    {
+      "pkg": "tar",
+      "id": "1251111",
+      "severity": "high",
+      "issue": "node-tar parses PAX extended headers by newline-splitting instead of length-delimiting, causing record dropping and forged-field injection",
+      "url": "https://github.com/advisories/GHSA-rgjp-p5j7-w36x"
+    },
+    {
+      "pkg": "tar",
+      "id": "1251112",
+      "severity": "high",
+      "issue": "node-tar: Archive framing differential from PAX size still being applied to GNU/PAX meta entries via ReadEntry and related size/precedence inconsistencies",
+      "url": "https://github.com/advisories/GHSA-qv2w-fc3h-pm27"
+    },
+    {
+      "pkg": "tar",
+      "id": "1251113",
+      "severity": "moderate",
+      "issue": "node-tar: ReadEntry pending PAX size reapplication permits metadata-body file smuggling ",
+      "url": "https://github.com/advisories/GHSA-p96f-8xj2-g85p"
+    },
+    {
+      "pkg": "tar",
+      "id": "1251114",
+      "severity": "high",
+      "issue": "node-tar: Newline injection in PAX extended-header records enables entry-attribute forgery (path overwrite → npm postinstall RCE on Windows)",
+      "url": "https://github.com/advisories/GHSA-mpg7-vg3p-wc3m"
+    },
+    {
+      "pkg": "tar",
+      "id": "1251115",
+      "severity": "high",
+      "issue": "node-tar: Global PAX extended header injects attacker-controlled linkpath into tar.Parser entries, bypassing strict-mode validation",
+      "url": "https://github.com/advisories/GHSA-ffhw-4r4q-5cwv"
+    },
+    {
+      "pkg": "tar",
+      "id": "1251116",
+      "severity": "high",
+      "issue": "node-tar: A small archive exhausts memory or CPU through path-reservation bookkeeping",
+      "url": "https://github.com/advisories/GHSA-7c32-79xj-j3jp"
+    },
+    {
+      "pkg": "tar",
+      "id": "1251118",
+      "severity": "high",
+      "issue": "node-tar: Non-finite PAX size (Infinity) bypasses validation, causing extraction entry loss and an uncaught exception when re-packing",
+      "url": "https://github.com/advisories/GHSA-ph3c-p786-j4rp"
     },
     {
       "pkg": "tinypool",
@@ -1589,6 +1715,13 @@
       "severity": "moderate",
       "issue": "Use @exodus/bytes instead for a more spec-conformant and faster implementation",
       "url": ""
+    },
+    {
+      "pkg": "ws",
+      "id": "1251030",
+      "severity": "high",
+      "issue": "ws: Memory exhaustion DoS via unbounded automatic pong responses",
+      "url": "https://github.com/advisories/GHSA-37g9-w4hg-h9qr"
     },
     {
       "pkg": "zod",
