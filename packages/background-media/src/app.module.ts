@@ -23,6 +23,7 @@ import { BufferFullCloseModule } from './modules/recording-sessions/close/buffer
 import { DowngradeArchiveModule } from './modules/downgrade-archive/downgrade-archive.module';
 import { RecordingSessionLifecycleModule } from './modules/recording-sessions/lifecycle/recording-session-lifecycle.module';
 import { RecordingSessionCloseModule } from './modules/recording-sessions/close/recording-session-close.module';
+import { RecordingSessionDoorsModule } from './modules/recording-sessions/doors/recording-session-doors.module';
 
 const testImports =
   process.env.NODE_ENV === 'test'
@@ -83,6 +84,7 @@ const testImports =
     DowngradeArchiveModule,
     RecordingSessionLifecycleModule,
     RecordingSessionCloseModule,
+    RecordingSessionDoorsModule,
   ],
   controllers: [HealthController],
 })
