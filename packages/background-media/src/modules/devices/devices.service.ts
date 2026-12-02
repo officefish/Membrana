@@ -13,7 +13,7 @@ import {
   type BufferPolicyDenyReason,
 } from './buffer-policy';
 import { resolveDeviceLimits } from './device-limits';
-import { parseSessionPolicyPatch, type SessionPolicyDenyReason, type SessionPolicyPatch } from './session-policy';
+import { parseSessionPolicy, type SessionPolicyDenyReason } from './session-policy';
 
 export interface QuotaBucketDto {
   usedBytes: number;
@@ -50,7 +50,7 @@ export interface DeviceQuotaDto {
   sessionCleanup: null;
 }
 
-export interface DeviceMembraneContext extends SessionPolicyPatch {
+export interface DeviceMembraneContext {
   membraneId: string;
   tariffContractVersion?: number;
   userStorageQuotaBytes: bigint | number | string;
@@ -68,6 +68,8 @@ export interface DeviceMembraneContext extends SessionPolicyPatch {
    * поля (старый кабинет) или иной тип — колонка не трогается.
    */
   scenarioAutoResume?: unknown;
+  /** Политика сессии (#2736, M1): сырой объект `{ enabled, durationMinutes, selectionLimit, criterion }`. */
+  sessionPolicy?: unknown;
 }
 
 /** Колонка признака возобновления — только из булева; иначе пусто (колонка остаётся как была). */
@@ -140,7 +142,7 @@ export class DevicesService {
       }
       policyColumns = bufferPolicyColumns(parsed.policy);
     }
-    const session = parseSessionPolicyPatch(membraneContext ?? {}, false, new Date());
+    const session = parseSessionPolicy(membraneContext?.sessionPolicy);
     if (!session.ok) {
       throw new BadRequestException(`session policy rejected: ${session.reason}`);
     }
@@ -163,6 +165,7 @@ export class DevicesService {
               ...policyColumns,
               ...scenarioAutoResumeColumns(membraneContext.scenarioAutoResume),
               ...session.columns,
+              ...(session.columns.sessionPolicyEnabled ? { sessionEnabledAt: new Date() } : {}),
             }
           : {}),
       },
@@ -215,11 +218,10 @@ export class DevicesService {
       if (!parsed.ok) return { ok: false, reason: parsed.reason };
       policyColumns = bufferPolicyColumns(parsed.policy);
     }
-    // Политика сессий (#2736): `sessionEnabledAt` ставит сервер на переходе false → true.
-    const session = parseSessionPolicyPatch(membraneContext, existing.sessionPolicyEnabled === true, new Date());
+    const session = parseSessionPolicy(membraneContext.sessionPolicy);
     if (!session.ok) return { ok: false, reason: session.reason };
 
-    const device = await this.prisma.device.update({
+    const args = {
       where: { id: deviceId },
       data: {
         membraneId: membraneContext.membraneId,
@@ -236,7 +238,14 @@ export class DevicesService {
         ...scenarioAutoResumeColumns(membraneContext.scenarioAutoResume),
         ...session.columns,
       },
-    });
+    };
+    // Включение сессий (#2736): отметку ставит условная запись «политика ещё выключена» в одной
+    // транзакции с разноской — второе (в том числе одновременное) включение её не сдвинет.
+    const stamp = () =>
+      this.prisma.device.updateMany({ where: { id: deviceId, sessionPolicyEnabled: false }, data: { sessionEnabledAt: new Date() } });
+    const device = session.columns.sessionPolicyEnabled === true
+      ? (await this.prisma.$transaction([stamp(), this.prisma.device.update(args)]))[1]
+      : await this.prisma.device.update(args);
     return { ok: true, device, bufferPolicy: this.effectivePolicyOf(device) };
   }
 

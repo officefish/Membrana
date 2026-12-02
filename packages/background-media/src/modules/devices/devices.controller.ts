@@ -58,12 +58,8 @@ export class DevicesController {
       ...(membrane.bufferPolicy !== undefined ? { bufferPolicy: membrane.bufferPolicy } : {}),
       // ADR-0033 Р1: сырым — сервис пишет колонку только из булева.
       ...(membrane.scenarioAutoResume !== undefined ? { scenarioAutoResume: membrane.scenarioAutoResume } : {}),
-      // Политика сессий (#2736): сырыми, границы судит сервис. `sessionEnabledAt` поимённо НЕ
-      // переносится — его ставит только сервер.
-      ...(membrane.sessionEnabled !== undefined ? { sessionEnabled: membrane.sessionEnabled } : {}),
-      ...(membrane.sessionDurationMinutes !== undefined ? { sessionDurationMinutes: membrane.sessionDurationMinutes } : {}),
-      ...(membrane.sessionSelectionLimit !== undefined ? { sessionSelectionLimit: membrane.sessionSelectionLimit } : {}),
-      ...(membrane.sessionCriterion !== undefined ? { sessionCriterion: membrane.sessionCriterion } : {}),
+      // Политика сессии (#2736, M1): объект сырым — границы и чужие ключи судит сервис.
+      ...(membrane.sessionPolicy !== undefined ? { sessionPolicy: membrane.sessionPolicy } : {}),
     };
   }
 

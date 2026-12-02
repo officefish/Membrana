@@ -12,9 +12,9 @@ CREATE TYPE "RecordingSessionState" AS ENUM ('idle', 'running', 'closed', 'close
 -- "sessionEnabledAt" ставит сервер при включении политики (M3 П14); backfill не нужен — NULL.
 ALTER TABLE "Device"
   ADD COLUMN "sessionPolicyEnabled" BOOLEAN NOT NULL DEFAULT false,
-  ADD COLUMN "sessionDurationMinutes" INTEGER NOT NULL DEFAULT 240,
-  ADD COLUMN "sessionSelectionLimit" INTEGER NOT NULL DEFAULT 200,
-  ADD COLUMN "sessionCriterion" TEXT NOT NULL DEFAULT 'loudness-over-floor',
+  ADD COLUMN "sessionPolicyDurationMinutes" INTEGER NOT NULL DEFAULT 240,
+  ADD COLUMN "sessionPolicySelectionLimit" INTEGER NOT NULL DEFAULT 200,
+  ADD COLUMN "sessionPolicyCriterion" TEXT NOT NULL DEFAULT 'loudness-over-floor',
   ADD COLUMN "sessionEnabledAt" TIMESTAMP(3);
 
 CREATE TABLE "RecordingSession" (

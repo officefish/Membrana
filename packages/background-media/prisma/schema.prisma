@@ -97,10 +97,10 @@ model Device {
   /// Политика сессий записи (эпик #2736, M1): копия эффективной политики кабинета, тем же PATCH
   /// `/membrane`. Умолчание ВЫКЛ. Критерий — строка словаря `session-policy.ts` (литералы с дефисом).
   sessionPolicyEnabled    Boolean         @default(false)
-  sessionDurationMinutes  Int             @default(240)
-  sessionSelectionLimit   Int             @default(200)
-  sessionCriterion        String          @default("loudness-over-floor")
-  /// M3 П14: ставит СЕРВЕР при `false → true`; при выключении не сбрасывается; от клиента не принимается.
+  sessionPolicyDurationMinutes Int        @default(240)
+  sessionPolicySelectionLimit  Int        @default(200)
+  sessionPolicyCriterion  String          @default("loudness-over-floor")
+  /// M3 П14: ставит СЕРВЕР условной записью при `false → true`; при выключении не сбрасывается.
   sessionEnabledAt        DateTime?
   recordingSessions       RecordingSession[]
 

@@ -28,6 +28,18 @@ export class BufferPolicyDto {
   params?: SmartCleanupParamsDto | null;
 }
 
+/** Политика сессии записи (#2736, вердикт M1). Все поля необязательны: нет поля — колонка не тронута. */
+export class SessionPolicyDto {
+  @ApiPropertyOptional({ example: false })
+  enabled?: boolean;
+  @ApiPropertyOptional({ example: 240, minimum: 30, maximum: 600, description: 'Integer minutes' })
+  durationMinutes?: number;
+  @ApiPropertyOptional({ example: 200, minimum: 1, maximum: 10000, description: 'Samples selected at session close' })
+  selectionLimit?: number;
+  @ApiPropertyOptional({ enum: SESSION_CRITERIA, example: 'loudness-over-floor' })
+  criterion?: (typeof SESSION_CRITERIA)[number];
+}
+
 export class DeviceMembraneContextDto {
   @ApiProperty({ format: 'uuid' })
   membraneId!: string;
@@ -60,17 +72,8 @@ export class DeviceMembraneContextDto {
   })
   scenarioAutoResume?: boolean;
 
-  @ApiPropertyOptional({ example: false, description: 'Recording-session policy (#2736): enabled. Absent = keep stored value. `sessionEnabledAt` is server-set and never accepted.' })
-  sessionEnabled?: boolean;
-
-  @ApiPropertyOptional({ example: 240, minimum: 30, maximum: 600, description: 'Session duration, integer minutes. Absent = keep stored value.' })
-  sessionDurationMinutes?: number;
-
-  @ApiPropertyOptional({ example: 200, minimum: 1, maximum: 10000, description: 'Samples selected at session close. Absent = keep stored value.' })
-  sessionSelectionLimit?: number;
-
-  @ApiPropertyOptional({ enum: SESSION_CRITERIA, example: 'loudness-over-floor', description: 'Selection criterion. Absent = keep stored value.' })
-  sessionCriterion?: (typeof SESSION_CRITERIA)[number];
+  @ApiPropertyOptional({ type: SessionPolicyDto, description: 'Effective recording-session policy (#2736). Partial; absent = keep stored. Unknown keys are ignored; the enable timestamp is server-set.' })
+  sessionPolicy?: SessionPolicyDto;
 }
 
 /**
