@@ -9,7 +9,6 @@
 #
 # Чего НЕ доказывает: что историческая цепочка накатывается с нуля (#2611) и что миграция переживёт
 # настоящие строки прода — база здесь пустая, отказы, зависящие от данных, не ловятся.
-#
 # Секреты не нужны — база одноразовая, учётные данные заданы здесь же. Триггер сужен по путям.
 
 name: Cabinet migrations
@@ -98,10 +97,7 @@ jobs:
       - name: Накат миграций, добавленных в PR, по порядку
         run: |
           NEW="$(git diff --name-only --diff-filter=A "$BASE...HEAD" -- prisma/migrations | grep '/migration\.sql$' | sort || true)"
-          if [ -z "$NEW" ]; then
-            echo "новых миграций нет — применять нечего"
-            exit 0
-          fi
+          if [ -z "$NEW" ]; then echo "новых миграций нет — применять нечего"; exit 0; fi
           while IFS= read -r f; do
             echo "применяю: $f"
             yarn prisma db execute --file "$GITHUB_WORKSPACE/$f" --url "$DATABASE_URL" || { echo "::error file=$f::миграция не применилась: $f"; exit 1; }
@@ -110,6 +106,5 @@ jobs:
       # `migrate diff --exit-code` падает кодом 2, если база не равна схеме; `--script` печатает разницу.
       - name: Сверка — база после новых миграций равна схеме HEAD
         run: |
-          yarn prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --script --exit-code \
-            || { echo "::error::база после новых миграций НЕ равна схеме HEAD — разница выше"; exit 1; }
+          yarn prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --script --exit-code || { echo "::error::база после новых миграций НЕ равна схеме HEAD — разница выше"; exit 1; }
           echo "расхождений нет: база равна схеме HEAD"
