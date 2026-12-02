@@ -5,8 +5,14 @@
 > (pinned вне бюджета — importance.json ПРОВОДИТСЯ в отбор; comparator ординалами,
 > recency — последний ключ). Полная лента и вытесненное — в архиве, не потеряно.
 
-Записей: 50 · бюджет 14391/14400 · статус ok
-<!-- archive_from: docs/virtual-team/memory/archive/vesnin.jsonl · transferred: 418 (причины в op-log) -->
+Записей: 50 · бюджет 14367/14400 · статус ok
+<!-- archive_from: docs/virtual-team/memory/archive/vesnin.jsonl · transferred: 419 (причины в op-log) -->
+
+### 2026-12-02 · позиция · team-evening-feedback
+
+> Оценка артефактов: MAIN_DAY_ISSUE точен: границы эпика (нарезка → носители → политика → lifecycle → тик) описаны без смешения слоёв, DoD дня реалистичен (кабинет «начат», не «готов»). DAILY_CODE_REVIEW подтверждает: шов office→media tick и lifecycle m1a по развёрнутому диффу […]
+
+— источник: `docs/seanses/team-evening-feedback-2026-12-02.md#reply-1`
 
 ### 2026-11-21 · позиция · device-recording-sessions-m0-order
 
@@ -301,9 +307,3 @@
 > **Оценка артефактов:** Границы коворка (refusal-contract / overflow-policy / device-hold + 10 адаптеров) дисциплинированны — «переписано 0», замысел соблюдён. `DAILY_CODE_REVIEW` не развернул oversized-диффы, поэтому C1/C3/C4 по факту не проверены — это архитектурный долг, а не […]
 
 — источник: `docs/seanses/team-evening-feedback-2026-09-07.md#reply-1`
-
-### 2026-09-06 · позиция · buffer-full-stop-m0-order
-
-> Конструкция контракта трёх сторон — сервер, прибор, оператор — читается сверху вниз: сначала *кто решает режим* (политика на сервере), затем *чем сервер говорит «нет»* (код), затем *что прибор делает с «нет»* и *что обязано жить*, затем *что видит оператор*. Форма до кода: M0 […] _(реплик в сеансе: 6)_
-
-— источник: `docs/seanses/buffer-full-stop-m0-order-2026-09-06.md#reply-1`

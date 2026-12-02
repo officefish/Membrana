@@ -5,8 +5,14 @@
 > (pinned вне бюджета — importance.json ПРОВОДИТСЯ в отбор; comparator ординалами,
 > recency — последний ключ). Полная лента и вытесненное — в архиве, не потеряно.
 
-Записей: 50 · бюджет 14396/14400 · статус ok
-<!-- archive_from: docs/virtual-team/memory/archive/ozhegov.jsonl · transferred: 404 (причины в op-log) -->
+Записей: 50 · бюджет 14383/14400 · статус ok
+<!-- archive_from: docs/virtual-team/memory/archive/ozhegov.jsonl · transferred: 405 (причины в op-log) -->
+
+### 2026-12-02 · позиция · team-evening-feedback
+
+> Оценка артефактов: STRATEGY_DAY даёт границы блоков, но именно cut `recording-sessions.json` — практический документ дня; по нему шесть блоков легли без пересечений. Code-review по развёрнутому куску (m1a, m1b, CI) даёт конкретику: `ApiTokenGuard` на двери tick, состояние не в […]
+
+— источник: `docs/seanses/team-evening-feedback-2026-12-02.md#reply-1`
 
 ### 2026-11-21 · позиция · device-recording-sessions-m0-order
 
@@ -301,9 +307,3 @@
 > **Оценка артефактов:** `DAILY_AUDIT` и `DAILY_CODE_REVIEW` согласованы по фактам, но ритуальный слой за день — 4 коммита, из них 2 chore (ritual-хвост) — держит C8/C9 чистыми (jsonl, op-log, без секретов). Архивация карточки машинная, флаг `closed` не прозой — приемлемо для […]
 
 — источник: `docs/seanses/team-evening-feedback-2026-09-07.md#reply-1`
-
-### 2026-09-06 · позиция · buffer-full-stop-m5-operator-window
-
-> Словарно: «носитель окна» ≠ «вход». Два входа (доска устройства, модуль микрофона) — два адаптера к одному носителю. Носитель читает `DeviceOverflowHold` + payload отказа M2 и рисует одну модалку. Плашка/статус сценария — отдельные слои того же факта, не второе окно. […] _(реплик в сеансе: 6)_
-
-— источник: `docs/seanses/buffer-full-stop-m5-operator-window-2026-09-06.md#reply-1`

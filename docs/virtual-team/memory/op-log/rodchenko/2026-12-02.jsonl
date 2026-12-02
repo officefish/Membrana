@@ -1,1 +1,5 @@
 {"ts":"2026-12-02T07:55:04.275Z","persona":"rodchenko","verb":"rebuild_report","ref":"retained:51","origin":"persona-extract"}
+{"ts":"2026-12-02T14:52:57.148Z","persona":"rodchenko","verb":"write_operational","ref":"rodchenko-2026-12-02-team-evening-feedback","origin":"persona-extract"}
+{"ts":"2026-12-02T14:52:57.148Z","persona":"rodchenko","verb":"transfer_to_archive","ref":"rodchenko-2026-09-06-buffer-full-stop-m0-order","reason":"budget_evict","origin":"persona-extract","class":"position"}
+{"ts":"2026-12-02T14:52:57.148Z","persona":"rodchenko","verb":"transfer_to_archive","ref":"rodchenko-2026-08-04-static-mmbrn-container-m4-storage","reason":"budget_evict","origin":"persona-extract","class":"position"}
+{"ts":"2026-12-02T14:52:57.148Z","persona":"rodchenko","verb":"rebuild_report","ref":"retained:51","origin":"persona-extract"}
