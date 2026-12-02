@@ -124,7 +124,7 @@ describe('исполнитель: сухой ход первой сессии', 
     expect(measure.calls).toHaveLength(1);
     expect(measure.calls[0]!.slice(1)).toEqual(['dev', '__buffer__', ['a', 'b', 'c', 'd', 'edge']]);
     expect(w.jobs[0]).toMatchObject({
-      phase: 'move', status: 'waiting_live', leaseUntil: null, attempt: 0, selectedIds: ['b', 'c'], pinnedIds: ['oldKeep', 'lab'],
+      phase: 'folder', status: 'waiting_live', leaseUntil: null, attempt: 0, selectedIds: ['b', 'c'], pinnedIds: ['oldKeep', 'lab'],
       storageRefs: [ref('old'), ref('a'), ref('d'), ref('edge')],
       outcomes: { selected: 2, pinned: 2, remainder: 4, selectionMode: 'measured', measureSkipped: 1, roundsUnordered: 0, refusal: null },
     });
@@ -141,7 +141,7 @@ describe('исполнитель: сухой ход первой сессии', 
     measure.refuse = true;
     const w = make({ sessions: [sess('s1', 1)], jobs: [job('s1')], samples: firstBuffer() });
     expect(await w.runner.runPendingCloseJobs(NOW)).toEqual({ jobsRun: 1 });
-    expect(w.jobs[0]).toMatchObject({ phase: 'move', status: 'waiting_live', attempt: 0, lastError: null, selectedIds: ['edge', 'd'], pinnedIds: ['oldKeep', 'lab'] });
+    expect(w.jobs[0]).toMatchObject({ phase: 'folder', status: 'waiting_live', attempt: 0, lastError: null, selectedIds: ['edge', 'd'], pinnedIds: ['oldKeep', 'lab'] });
     expect(w.jobs[0]!.outcomes).toMatchObject({ selectionMode: 'unmeasured', remainder: 4, refusal: { reason: 'nothing-decodable', detail: 'ни одна не раскодировалась' } });
     expect(w.sessions[0]).toMatchObject({ pauseReason: 'live_off', selectionMode: 'unmeasured' });
   });
@@ -156,12 +156,12 @@ describe('исполнитель: сухой ход первой сессии', 
 });
 
 describe('исполнитель: ключ, повтор тика, отказ', () => {
-  it('ключ включён → пауза «ждёт освобождения», задание pending в фазе move; повтор тика над заданием за начальной фазой — no-op', async () => {
+  it('ключ включён → пауза «ждёт освобождения», задание pending в фазе folder; повтор тика над заданием за начальной фазой — no-op', async () => {
     measure.loud = { a: 5 };
     for (const live of [true, false]) {
       const w = make({ sessions: [sess('s1', 1)], jobs: [job('s1')], samples: firstBuffer(), live });
       await w.runner.runPendingCloseJobs(NOW);
-      if (live) expect([w.sessions[0]!.pauseReason, w.jobs[0]!.status, w.jobs[0]!.phase]).toEqual(['awaiting_release', 'pending', 'move']);
+      if (live) expect([w.sessions[0]!.pauseReason, w.jobs[0]!.status, w.jobs[0]!.phase]).toEqual(['awaiting_release', 'pending', 'folder']);
       const after = JSON.stringify([w.sessions, w.jobs]);
       expect(await w.runner.runPendingCloseJobs(T(200))).toEqual({ jobsRun: 0 });
       expect(JSON.stringify([w.sessions, w.jobs])).toBe(after);
@@ -178,7 +178,7 @@ describe('исполнитель: ключ, повтор тика, отказ', 
     expect(w.jobs[0]).toMatchObject({ phase: 'select', status: 'retry', attempt: 1, leaseUntil: null, nextAttemptAt: new Date(NOW.getTime() + 3_600_000), selectedIds: [] });
     expect(w.jobs[0]!.lastError).toContain('blob unreadable');
     expect(w.sessions[0]).toMatchObject({ pauseReason: 'awaiting_release', selectionMode: null });
-    expect(w.jobs[1]).toMatchObject({ phase: 'move', selectedIds: ['ok'] });
+    expect(w.jobs[1]).toMatchObject({ phase: 'folder', selectedIds: ['ok'] });
     expect(w.jobs[2]).toMatchObject({ phase: 'select', attempt: 0, leaseUntil: T(95) });
     expect(await w.runner.runPendingCloseJobs(T(100))).toEqual({ jobsRun: 1 }); // «held»: лиз истёк; «bad» ждёт срока
     expect(w.jobs[0]!.attempt).toBe(1);

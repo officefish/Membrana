@@ -4,7 +4,7 @@
  * Фаза `select`: под лизом прочитать буфер прибора до `closedAt`, разложить на окно / помеченные / остаток,
  * измерить кандидатов ТЕМ ЖЕ измерителем и порядком, что понижение тарифа, и ЗАПИСАТЬ в задание выборку,
  * помеченные и снимок остатка. Переноса и удаления в этом файле НЕТ вовсе: ни одной записи в пробы и наборы.
- * Ключ выключен → пауза `live_off`, задание `waiting_live`; включён → задание ждёт в фазе `move` (в этом спринте её
+ * Ключ выключен → пауза `live_off`, задание `waiting_live`; включён → задание ждёт в фазе `folder` (в этом спринте её
  * никто не исполняет). Отказ задания — повтор по политике уборщика, исчерпание — пауза `close_failed`; соседей не держит.
  */
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
@@ -28,8 +28,8 @@ const loadHandlers = () => import('@membrana/plugin-handlers');
 const loadCore = () => import('@membrana/media-library-service');
 
 export const CLOSE_PHASE_SELECT = 'select';
-/** Следующая фаза после выборки. В этом спринте её никто не исполняет. */
-export const CLOSE_PHASE_AFTER_SELECT = 'move';
+/** Следующая фаза после выборки: порядок `select → folder → ring → move → delete → verify` (M4 К4). В этом спринте её никто не исполняет. */
+export const CLOSE_PHASE_AFTER_SELECT = 'folder';
 export const CLOSE_JOB_WAITING_LIVE = 'waiting_live';
 export const PAUSE_LIVE_OFF = 'live_off';
 export const PAUSE_CLOSE_FAILED = 'close_failed';
