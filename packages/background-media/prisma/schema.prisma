@@ -94,6 +94,15 @@ model Device {
   /// ADR-0033 Р1: копия признака «возобновлять сценарий при старте Студии» (origin — кабинет,
   /// тем же PATCH `/membrane`). Прибор читает через `/quota`. Умолчание ВЫКЛ.
   scenarioAutoResume      Boolean         @default(false)
+  /// Политика сессий записи (эпик #2736, M1): копия эффективной политики кабинета, тем же PATCH
+  /// `/membrane`. Умолчание ВЫКЛ. Критерий — строка словаря `session-policy.ts` (литералы с дефисом).
+  sessionPolicyEnabled    Boolean         @default(false)
+  sessionDurationMinutes  Int             @default(240)
+  sessionSelectionLimit   Int             @default(200)
+  sessionCriterion        String          @default("loudness-over-floor")
+  /// M3 П14: ставит СЕРВЕР при `false → true`; при выключении не сбрасывается; от клиента не принимается.
+  sessionEnabledAt        DateTime?
+  recordingSessions       RecordingSession[]
 
   @@index([membraneId])
 }
@@ -415,4 +424,94 @@ model ColdArchivePurgeJob {
   /// Выборка долга: `status in (pending, retry)` и `nextAttemptAt <= now`.
   @@index([status, nextAttemptAt])
   @@index([batchId])
+}
+
+// ─── Сессии записи прибора (эпик #2736): носители для машины M3 и кольца M4. Блок s0 — только
+// схема; машина, двери и кольцо — следующие блоки, схему они не правят.
+
+/// Состояния сессии — ровно пять (вердикт M2, заморожено). Причины — отдельные поля, не состояния.
+enum RecordingSessionState {
+  idle
+  running
+  closed
+  closed_early
+  pause
+}
+
+/// Сессия записи прибора. `seq` — порядковый номер у прибора (открытие следующей — вставка
+/// `last + 1` под `@@unique`, П8). `cleanupSeq` — монотонный у прибора номер подтверждённого
+/// освобождения (П7, источник `sessionCleanup.seq` в `/quota`). Папка сессии — К1.
+model RecordingSession {
+  id                 String                    @id @default(uuid()) @db.Uuid
+  deviceId           String                    @db.Uuid
+  device             Device                    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  seq                Int
+  state              RecordingSessionState
+  startedAt          DateTime
+  closedAt           DateTime?
+  closeReason        String?
+  closeRequestReason String?
+  closeRequestedAt   DateTime?
+  pauseReason        String?
+  selectionMode      String?
+  policySnapshot     Json
+  releaseConfirmedAt DateTime?
+  cleanupSeq         Int?
+  folderCollectionId String?
+  folderEvictedAt    DateTime?
+  createdAt          DateTime                  @default(now())
+  updatedAt          DateTime                  @updatedAt
+  closeJob           RecordingSessionCloseJob?
+
+  @@unique([deviceId, seq])
+  /// Один номер освобождения — одна сессия прибора (NULL различны: неподтверждённые не мешают).
+  @@unique([deviceId, cleanupSeq])
+  @@index([deviceId, state])
+}
+
+/// Задание закрытия сессии (П2, П13): фазы `select → folder → ring → move → delete → verify`,
+/// снимки выбранных/помеченных/путей ДО переноса и удаления, лиз и повторы — по форме
+/// `ColdArchivePurgeJob`. `phase`/`status` — строки: словарь чеканит блок машины.
+model RecordingSessionCloseJob {
+  id            String           @id @default(uuid()) @db.Uuid
+  sessionId     String           @unique @db.Uuid
+  session       RecordingSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  phase         String           @default("select")
+  selectedIds   Json             @default("[]")
+  pinnedIds     Json             @default("[]")
+  storageRefs   Json             @default("[]")
+  ringSkipped   Json?
+  status        String           @default("pending")
+  attempt       Int              @default(0)
+  nextAttemptAt DateTime?
+  leaseUntil    DateTime?
+  outcomes      Json?
+  lastError     String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  @@index([status, nextAttemptAt])
+}
+
+/// Снос папки сессии кольцом (К5). `deviceId`, `victimSessionId`, `closeJobId` — снимки, не внешние
+/// ключи: след сноса переживает и сессию, и прибор (как `ColdArchivePurgeJob.deviceId`).
+model SessionFolderEviction {
+  id              String    @id @default(uuid()) @db.Uuid
+  deviceId        String    @db.Uuid
+  victimSessionId String    @db.Uuid
+  closeJobId      String?   @db.Uuid
+  collectionId    String
+  sampleIds       Json      @default("[]")
+  storageRefs     Json      @default("[]")
+  status          String    @default("pending")
+  attempt         Int       @default(0)
+  nextAttemptAt   DateTime?
+  leaseUntil      DateTime?
+  outcomes        Json?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([deviceId])
+  @@index([status, nextAttemptAt])
+  @@index([victimSessionId])
 }

@@ -5,6 +5,7 @@ import {
   BUFFER_POLICY_MODES,
   SMART_CLEANUP_SELECTIONS,
 } from './buffer-policy';
+import { SESSION_CRITERIA, SESSION_POLICY_DENY_REASON } from './session-policy';
 
 /** Каркас параметров умной очистки (#2308, M1) — без алгоритма (T12). Все три обязательны. */
 export class SmartCleanupParamsDto {
@@ -58,6 +59,18 @@ export class DeviceMembraneContextDto {
     description: 'ADR-0033: resume the board scenario on Studio start if it was running at shutdown/crash. Boolean only; absent = keep stored value.',
   })
   scenarioAutoResume?: boolean;
+
+  @ApiPropertyOptional({ example: false, description: 'Recording-session policy (#2736): enabled. Absent = keep stored value. `sessionEnabledAt` is server-set and never accepted.' })
+  sessionEnabled?: boolean;
+
+  @ApiPropertyOptional({ example: 240, minimum: 30, maximum: 600, description: 'Session duration, integer minutes. Absent = keep stored value.' })
+  sessionDurationMinutes?: number;
+
+  @ApiPropertyOptional({ example: 200, minimum: 1, maximum: 10000, description: 'Samples selected at session close. Absent = keep stored value.' })
+  sessionSelectionLimit?: number;
+
+  @ApiPropertyOptional({ enum: SESSION_CRITERIA, example: 'loudness-over-floor', description: 'Selection criterion. Absent = keep stored value.' })
+  sessionCriterion?: (typeof SESSION_CRITERIA)[number];
 }
 
 /**
@@ -68,8 +81,8 @@ export class DeviceMembraneSyncResponseDto {
   @ApiProperty({ example: true })
   ok!: boolean;
 
-  @ApiPropertyOptional({ enum: BUFFER_POLICY_DENY_REASONS, description: 'Present only when ok=false' })
-  reason?: (typeof BUFFER_POLICY_DENY_REASONS)[number];
+  @ApiPropertyOptional({ enum: [...BUFFER_POLICY_DENY_REASONS, SESSION_POLICY_DENY_REASON], description: 'Present only when ok=false' })
+  reason?: (typeof BUFFER_POLICY_DENY_REASONS)[number] | typeof SESSION_POLICY_DENY_REASON;
 
   @ApiPropertyOptional({ format: 'uuid' })
   id?: string;
@@ -196,4 +209,7 @@ export class QuotaResponseDto {
     description: 'ADR-0033: resume the board scenario on Studio start if it was running at shutdown/crash (off by default).',
   })
   scenarioAutoResume!: boolean;
+
+  @ApiProperty({ nullable: true, type: Object, example: null, description: 'Recording-session cleanup marker (#2736, M3): wire only, always null until the session machine lands.' })
+  sessionCleanup!: null;
 }

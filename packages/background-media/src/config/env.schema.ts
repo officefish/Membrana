@@ -76,6 +76,14 @@ export const envSchema = z.object({
     .string()
     .optional()
     .transform((v) => v === 'true' || v === '1'),
+  /**
+   * Боевой ключ закрытия сессий записи (#2736, M3 П11): выключен — сухой ход (выборка и снимок в
+   * задание, переноса и удаления нет). Свой ключ, не `PURGE_LIVE_ENABLED`; разбор тот же.
+   */
+  SESSION_PURGE_LIVE_ENABLED: z
+    .string()
+    .optional()
+    .transform((v) => v === 'true' || v === '1'),
 });
 
 const envSchemaWithDefaults = envSchema.transform((data) => ({

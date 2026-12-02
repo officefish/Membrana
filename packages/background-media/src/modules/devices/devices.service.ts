@@ -13,6 +13,7 @@ import {
   type BufferPolicyDenyReason,
 } from './buffer-policy';
 import { resolveDeviceLimits } from './device-limits';
+import { parseSessionPolicyPatch, type SessionPolicyDenyReason, type SessionPolicyPatch } from './session-policy';
 
 export interface QuotaBucketDto {
   usedBytes: number;
@@ -42,9 +43,14 @@ export interface DeviceQuotaDto {
   bufferPolicy: BufferPolicy;
   /** ADR-0033 Р1: возобновлять сценарий доски при старте Студии (копия признака кабинета). */
   scenarioAutoResume: boolean;
+  /**
+   * Провод признака очистки сессии (#2736, M3 П7): `{ seq, sessionId, confirmedAt } | null`.
+   * В блоке s0 — только `null`; источник значения — блок машины.
+   */
+  sessionCleanup: null;
 }
 
-export interface DeviceMembraneContext {
+export interface DeviceMembraneContext extends SessionPolicyPatch {
   membraneId: string;
   tariffContractVersion?: number;
   userStorageQuotaBytes: bigint | number | string;
@@ -72,7 +78,7 @@ export function scenarioAutoResumeColumns(raw: unknown): { scenarioAutoResume?: 
 /** Исход разноски контекста: доменный отказ по гейту параметров — не исключение (12.08). */
 export type SyncMembraneContextResult =
   | { ok: true; device: Device; bufferPolicy: BufferPolicy }
-  | { ok: false; reason: BufferPolicyDenyReason };
+  | { ok: false; reason: BufferPolicyDenyReason | SessionPolicyDenyReason };
 
 /** Как политика ложится в строку прибора. `stop` — параметры в DB NULL, ничего не протекает. */
 function bufferPolicyColumns(policy: BufferPolicy) {
@@ -134,6 +140,10 @@ export class DevicesService {
       }
       policyColumns = bufferPolicyColumns(parsed.policy);
     }
+    const session = parseSessionPolicyPatch(membraneContext ?? {}, false, new Date());
+    if (!session.ok) {
+      throw new BadRequestException(`session policy rejected: ${session.reason}`);
+    }
     const device = await this.prisma.device.create({
       data: {
         name,
@@ -152,6 +162,7 @@ export class DevicesService {
                 : {}),
               ...policyColumns,
               ...scenarioAutoResumeColumns(membraneContext.scenarioAutoResume),
+              ...session.columns,
             }
           : {}),
       },
@@ -204,6 +215,9 @@ export class DevicesService {
       if (!parsed.ok) return { ok: false, reason: parsed.reason };
       policyColumns = bufferPolicyColumns(parsed.policy);
     }
+    // Политика сессий (#2736): `sessionEnabledAt` ставит сервер на переходе false → true.
+    const session = parseSessionPolicyPatch(membraneContext, existing.sessionPolicyEnabled === true, new Date());
+    if (!session.ok) return { ok: false, reason: session.reason };
 
     const device = await this.prisma.device.update({
       where: { id: deviceId },
@@ -220,6 +234,7 @@ export class DevicesService {
           : {}),
         ...policyColumns,
         ...scenarioAutoResumeColumns(membraneContext.scenarioAutoResume),
+        ...session.columns,
       },
     });
     return { ok: true, device, bufferPolicy: this.effectivePolicyOf(device) };
@@ -300,6 +315,7 @@ export class DevicesService {
       bufferPolicy: this.effectivePolicyOf(device),
       // Всё, кроме явного true, — ВЫКЛ: строка до миграции или порча не включают возобновление.
       scenarioAutoResume: device.scenarioAutoResume === true,
+      sessionCleanup: null,
     };
   }
 }
