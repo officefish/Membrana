@@ -4,11 +4,13 @@
  * отметку включения у клиента, сбросить её при выключении или сдвинуть вторым включением →
  * красный; затереть поле, которого в разноске нет → красный; посчитать `sessionCleanup` → красный.
  */
+import { readFileSync } from 'node:fs';
+import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 
 import { DevicesController } from './devices.controller';
 import { DevicesService } from './devices.service';
-import { SESSION_POLICY_DENY_REASON } from './session-policy';
+import { SESSION_CRITERIA, SESSION_POLICY_DENY_REASON } from './session-policy';
 
 const CONFIG = { MEDIA_USER_STORAGE_QUOTA_BYTES_PER_DEVICE: 1_000, MEDIA_BUFFER_QUOTA_BYTES_PER_DEVICE: 2_000, MEDIA_DEFAULT_DATASET_CATALOG_ID: 'catalog-free', MEDIA_DEFAULT_MAX_USER_WORKSPACES: 3 } as never;
 const CONTEXT = { membraneId: 'm-1', userStorageQuotaBytes: '10000', bufferQuotaBytes: '2000', datasetCatalogId: 'catalog-checkpoint' };
@@ -86,6 +88,7 @@ describe('политика сессий: отметку включения ст�
     // Отметка идёт ТОЛЬКО условной записью «политика ещё выключена» — не чтением-потом-записью.
     for (const [call] of s.prisma.device.updateMany.mock.calls) {
       expect(call.where).toEqual({ id: 'dev-1', sessionPolicyEnabled: false });
+      expect(Object.keys(call.data)).toEqual(['sessionPolicyEnabled', 'sessionEnabledAt']);
     }
 
     await s.sync({ enabled: false });
@@ -112,6 +115,27 @@ describe('политика сессий: отметку включения ст�
     const passed = (devices.syncMembraneContext.mock.calls[0] as unknown[])[1];
     expect(passed).toMatchObject({ sessionPolicy: { enabled: true } });
     expect(passed).not.toHaveProperty('sessionEnabledAt');
+  });
+});
+
+describe('политика сессий: регистрация и схема', () => {
+  it('регистрация с политикой вне домена — 400, прибор не создаётся', async () => {
+    const create = vi.fn();
+    const service = new DevicesService({ device: { create } } as never, CONFIG, {} as never);
+    const bad = { ...CONTEXT, sessionPolicy: { durationMinutes: 29 } };
+    await expect(service.register('lab', 'other' as never, bad)).rejects.toBeInstanceOf(BadRequestException);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('умолчание критерия в схеме — из словаря; оба уникальных ключа сессии есть в миграции', () => {
+    const read = (rel: string) => readFileSync(new URL(`../../../prisma/${rel}`, import.meta.url), 'utf8');
+    const literal = read('schema.prisma').match(/sessionPolicyCriterion\s+String\s+@default\("([^"]+)"\)/)?.[1];
+    expect(SESSION_CRITERIA).toContain(literal);
+    const sql = read('migrations/20261202120000_recording_session_carriers/migration.sql');
+    expect(sql).toContain(`DEFAULT '${literal}'`);
+    for (const column of ['seq', 'cleanupSeq']) {
+      expect(sql).toContain(`CREATE UNIQUE INDEX "RecordingSession_deviceId_${column}_key" ON "RecordingSession"("deviceId", "${column}");`);
+    }
   });
 });
 

@@ -239,10 +239,13 @@ export class DevicesService {
         ...session.columns,
       },
     };
-    // Включение сессий (#2736): отметку ставит условная запись «политика ещё выключена» в одной
-    // транзакции с разноской — второе (в том числе одновременное) включение её не сдвинет.
+    // Включение сессий (#2736): ОДНА условная запись «политика ещё выключена» и включает, и ставит
+    // отметку; разноска в той же транзакции отметку не пишет — второе включение её не сдвинет.
     const stamp = () =>
-      this.prisma.device.updateMany({ where: { id: deviceId, sessionPolicyEnabled: false }, data: { sessionEnabledAt: new Date() } });
+      this.prisma.device.updateMany({
+        where: { id: deviceId, sessionPolicyEnabled: false },
+        data: { sessionPolicyEnabled: true, sessionEnabledAt: new Date() },
+      });
     const device = session.columns.sessionPolicyEnabled === true
       ? (await this.prisma.$transaction([stamp(), this.prisma.device.update(args)]))[1]
       : await this.prisma.device.update(args);

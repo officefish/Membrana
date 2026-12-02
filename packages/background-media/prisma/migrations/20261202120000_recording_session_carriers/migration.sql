@@ -6,6 +6,10 @@
 -- SQL написан рукой по образцу соседей (`20261008140100_cold_archive_purge_journal`) и сверен с
 -- `prisma migrate diff --from-schema-datamodel <ствол> --to-schema-datamodel <эта схема> --script` (без БД).
 
+-- ALTER TABLE "Device" берёт ACCESS EXCLUSIVE на живой таблице: занята — миграция падает через 5 с,
+-- а не встаёт в очередь блокировок и не запирает за собой приём проб. Повторить выкатку — безопасно.
+SET LOCAL lock_timeout = '5s';
+
 -- Состояния сессии — ровно пять (вердикт M2); причины — отдельные поля.
 CREATE TYPE "RecordingSessionState" AS ENUM ('idle', 'running', 'closed', 'closed_early', 'pause');
 
