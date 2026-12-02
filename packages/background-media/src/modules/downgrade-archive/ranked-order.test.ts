@@ -7,13 +7,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ChartListCriterion, MeasuredCandidate, MeasureRefusal, MeasureRefusalReason } from '@membrana/plugin-handlers';
 
-/** Отказ измерителя включается рукой в одном зубе двери; по умолчанию модуль настоящий. */
-const forced = vi.hoisted(() => ({ refusal: null as MeasureRefusal | null }));
+/** Исход замера и срез раундов включаются рукой только в зубах двери; по умолчанию модуль настоящий. */
+const forced = vi.hoisted(() => ({ refusal: null as MeasureRefusal | null, measured: null as readonly MeasuredCandidate[] | null, cutCalls: -1 }));
 vi.mock('@membrana/plugin-handlers', async (orig) => {
   const real = await orig<typeof import('@membrana/plugin-handlers')>();
   const measureSampleSet: typeof real.measureSampleSet = async (...args) =>
-    forced.refusal ? { candidates: [], floor: { value: 0, measured: false }, asked: args[3].length, refusal: forced.refusal } : real.measureSampleSet(...args);
-  return { ...real, measureSampleSet };
+    forced.refusal || forced.measured ? { candidates: forced.measured ?? [], floor: { value: 0, measured: false }, asked: args[3].length, refusal: forced.refusal } : real.measureSampleSet(...args);
+  // Срез #2629: первый раунд отдаёт одного, следующие — пусто (измерены, но не упорядочены).
+  const selectChartList: typeof real.selectChartList = (...args) => {
+    const s = real.selectChartList(...args);
+    return forced.cutCalls < 0 ? s : { ...s, picks: forced.cutCalls++ === 0 ? s.picks.slice(0, 1) : [] };
+  };
+  return { ...real, measureSampleSet, selectChartList };
 });
 
 import { DowngradeArchiveService } from './downgrade-archive.service';
@@ -157,6 +162,29 @@ describe('дверь понижения — текст отказа измери
     } finally {
       forced.refusal = null;
     }
+  });
+});
+
+describe('дверь понижения — контракт поля unranked: измерены, но не упорядочены раундами', () => {
+  const row = (id: string) => ({ id, collectionId: '__buffer__', title: id, class: 'unknown', label: 'unlabeled', durationSec: 1, sampleRate: 48_000, channels: 1, createdAt: new Date(0), storageRef: id, notes: null, sizeBytes: 10 });
+  const preview = async (ids: readonly string[], measuredIds: readonly string[], cutRounds: boolean) => {
+    const prisma = { sample: { findMany: async () => ids.map(row) }, downgradeArchivedSample: { findMany: async () => [] } };
+    forced.measured = measuredIds.map((id, i) => m(id, 10 + i));
+    forced.cutCalls = cutRounds ? 0 : -1;
+    try {
+      const out = await new DowngradeArchiveService(prisma as never, {} as never, {} as never, {} as never).preview('dev-1', { criterion: 'loudness-over-floor', bufferLimitBytes: 1000 });
+      if (!out.ok) throw new Error(out.reason);
+      const plan = [...out.keep, ...out.freeze];
+      return { unranked: out.unranked, unmeasured: out.unmeasured, ranked: plan.filter((r) => r.modeRank !== null).length, total: plan.length };
+    } finally {
+      Object.assign(forced, { measured: null, cutCalls: -1 });
+    }
+  };
+  it('замер пропустил двоих, раунды упорядочили всех измеренных → unranked ровно 0; ранги + пропущенные = все', async () => {
+    expect(await preview(['a', 'b', 'c', 'd', 'e'], ['a', 'c', 'e'], false)).toEqual({ unranked: 0, unmeasured: 2, ranked: 3, total: 5 });
+  });
+  it('измерены все, раунды упорядочили одного → unranked = неупорядоченные (в рангах они есть), пропущенных нет', async () => {
+    expect(await preview(['a', 'b', 'c', 'd'], ['a', 'b', 'c', 'd'], true)).toEqual({ unranked: 3, unmeasured: 0, ranked: 4, total: 4 });
   });
 });
 

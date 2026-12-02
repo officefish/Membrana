@@ -82,6 +82,10 @@ export interface DowngradePreview {
    * Измерены, но места в очереди режима не получили (#2629): раунды chart-list их не упорядочили,
    * `modeOrderOf` поставил их в хвост по адресу. Отбор их не теряет — они остаются после
    * упорядоченных, пока хватает байт; число нужно человеку, чтобы видеть, что решала не мера.
+   *
+   * КОНТРАКТ (поле читает кабинет): `unranked` = число проб, которые ИЗМЕРЕНЫ, но раунды отбора их
+   * не упорядочили (в плане они стоят хвостом); пробы, пропущенные замером, сюда НЕ входят — они в
+   * `unmeasured`. Питается из `OrderResult.roundsUnordered`, не из `measureSkipped`.
    */
   readonly unranked: number;
   readonly failedTail: { readonly sampleIds: readonly string[]; readonly bytes: number };
