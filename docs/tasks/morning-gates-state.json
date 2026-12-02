@@ -5,7 +5,7 @@
     "real-raid-detection"
   ],
   "frozenDigest": "491aad5b8d91ca60c57a8f189cc53310d5adffe18fe04c5a2e8ec1ecd8b232a8",
-  "magistral": "node-permanent-duty",
+  "magistral": "recording-sessions",
   "swallow": {
     "draftDigest": "22de1c48d1cdb676419f17c48465da6a7d32ae5a32fe40be980a1f2b800eda2c",
     "draftFile": "docs/comms/drafts/swallow-evening-2026-11-21.md",
@@ -20,6 +20,12 @@
     "gate": "evening:partner-swallow"
   },
   "day": "2026-11-21",
-  "magistralChosenAt": "2026-11-21",
-  "magistralAuthor": "snapshot"
+  "magistralChosenAt": "2026-12-02",
+  "magistralAuthor": "human",
+  "magistralManual": {
+    "at": "2026-12-02",
+    "chosen": "recording-sessions",
+    "snapshotDigest": "491aad5b8d91ca60c57a8f189cc53310d5adffe18fe04c5a2e8ec1ecd8b232a8",
+    "inSnapshot": false
+  }
 }
