@@ -11,6 +11,7 @@ import { requestCloseOnFullBuffers } from '../close/buffer-full-close';
 import type { Prisma, RecordingSession } from '../../../prisma/client';
 
 import { PrismaService } from '../../../prisma/prisma.service';
+import { runPendingCloseJobs } from '../close/close-entry-points';
 
 export const CLOSE_JOB_LEASE_MS = 10 * 60_000;
 export const PAUSE_AWAITING_RELEASE = 'awaiting_release';
@@ -75,6 +76,7 @@ export class RecordingSessionLifecycleService {
         this.logger.warn({ deviceId: device.id, error: error instanceof Error ? error.name : 'unknown' }, 'recording-sessions tick: device failed');
       }
     }
+    Object.assign(report, await runPendingCloseJobs(now));
     return report;
   }
 

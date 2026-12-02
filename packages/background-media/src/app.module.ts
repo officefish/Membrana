@@ -22,6 +22,7 @@ import { DeployPreflightModule } from './modules/deploy-preflight/deploy-preflig
 import { BufferFullCloseModule } from './modules/recording-sessions/close/buffer-full-close.module';
 import { DowngradeArchiveModule } from './modules/downgrade-archive/downgrade-archive.module';
 import { RecordingSessionLifecycleModule } from './modules/recording-sessions/lifecycle/recording-session-lifecycle.module';
+import { RecordingSessionCloseModule } from './modules/recording-sessions/close/recording-session-close.module';
 
 const testImports =
   process.env.NODE_ENV === 'test'
@@ -81,6 +82,7 @@ const testImports =
     BufferFullCloseModule,
     DowngradeArchiveModule,
     RecordingSessionLifecycleModule,
+    RecordingSessionCloseModule,
   ],
   controllers: [HealthController],
 })
