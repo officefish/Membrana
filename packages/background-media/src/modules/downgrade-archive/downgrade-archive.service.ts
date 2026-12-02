@@ -242,7 +242,7 @@ export class DowngradeArchiveService {
       return refuse(MEASURE_REFUSAL_TO_DOOR[order.reason], `измеритель: ${order.detail}`);
     }
     const measured: readonly MeasuredCandidate[] = outcome?.candidates ?? [];
-    const { ranks, tailByAddress: unranked } = order;
+    const { ranks, roundsUnordered: unranked } = order;
 
     const keepCandidates: KeepCandidate[] = rows.map((r) => ({
       sampleId: r.id,

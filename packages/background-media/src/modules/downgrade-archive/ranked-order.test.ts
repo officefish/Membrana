@@ -1,11 +1,22 @@
 /**
  * Зубы общего порядка выборки (#2736 блок m2a). Отбор — НАСТОЯЩИЙ `selectChartList`: порядок
  * закрепляется таким, каким его видит понижение тарифа, а не таким, каким его нарисовал макет.
- * Дверь понижения на отказах замера держат прежние зубы `downgrade-archive.service.test.ts`.
+ * Дверь понижения на отказах замера держат прежние зубы `downgrade-archive.service.test.ts`;
+ * здесь к ним добавлен один: текст отказа измерителя доходит до двери без изменений.
  */
 import { describe, expect, it, vi } from 'vitest';
-import type { ChartListCriterion, MeasuredCandidate, MeasureRefusalReason } from '@membrana/plugin-handlers';
+import type { ChartListCriterion, MeasuredCandidate, MeasureRefusal, MeasureRefusalReason } from '@membrana/plugin-handlers';
 
+/** Отказ измерителя включается рукой в одном зубе двери; по умолчанию модуль настоящий. */
+const forced = vi.hoisted(() => ({ refusal: null as MeasureRefusal | null }));
+vi.mock('@membrana/plugin-handlers', async (orig) => {
+  const real = await orig<typeof import('@membrana/plugin-handlers')>();
+  const measureSampleSet: typeof real.measureSampleSet = async (...args) =>
+    forced.refusal ? { candidates: [], floor: { value: 0, measured: false }, asked: args[3].length, refusal: forced.refusal } : real.measureSampleSet(...args);
+  return { ...real, measureSampleSet };
+});
+
+import { DowngradeArchiveService } from './downgrade-archive.service';
 import { buildRankedOrder, measuredSetOf, type OrderResult, type RankCandidate } from './ranked-order';
 
 const CRITERIA: readonly ChartListCriterion[] = ['loudness-over-floor', 'spectral-variety', 'drone-likeness'];
@@ -82,28 +93,31 @@ describe('buildRankedOrder — отказ замера как явный вид'
 
   it('пустой набор без отказа — ordered с пустой картой, а не отказ', () => {
     expect(buildRankedOrder(measuredSetOf([], null), 'loudness-over-floor', handlers)).toEqual({
-      kind: 'ordered', ranks: new Map(), unranked: 0, tailByAddress: 0,
+      kind: 'ordered', ranks: new Map(), measureSkipped: 0, roundsUnordered: 0,
     });
   });
 });
 
 describe('buildRankedOrder — пропущенные замером и хвост отбора', () => {
-  it('смесь: пропущенных нет в ranks, unranked равен их числу; момент записи едет в отбор', () => {
+  it('смесь: пропущенных нет в ranks, measureSkipped равен их числу; момент записи едет в отбор', () => {
     const selectChartList = vi.fn(handlers.selectChartList);
     const rows = ['q-2', 'l-1', 'q-1', 'l-3', 'l-2'].map((sampleId, i) => ({ sampleId, createdAt: 1000 + i }));
     const set = measuredSetOf(rows, { candidates: [m('l-2', 20), m('l-1', 10), m('l-3', 30)], refusal: null });
     const out = buildRankedOrder(set, 'loudness-over-floor', { selectChartList });
     if (out.kind !== 'ordered') throw new Error(out.reason);
     expect(idsByRank(out.ranks)).toEqual(['l-3', 'l-2', 'l-1']);
-    expect(out.unranked).toBe(2);
-    expect(out.tailByAddress).toBe(0);
+    expect(out.measureSkipped).toBe(2);
+    expect(out.roundsUnordered).toBe(0);
+    // Инварианты счёта: каждая проба либо в рангах, либо пропущена замером; хвост — часть рангов.
+    expect(out.ranks.size + out.measureSkipped).toBe(set.candidates.length);
+    expect(out.roundsUnordered).toBeLessThanOrEqual(out.ranks.size);
     expect(out.ranks.has('q-1') || out.ranks.has('q-2')).toBe(false);
     expect(selectChartList.mock.calls[0]![0].map((c) => [c.sampleId, c.entryId, c.at])).toEqual([
       ['l-1', 'l-1', 1001], ['l-2', 'l-2', 1004], ['l-3', 'l-3', 1003],
     ]);
   });
 
-  it('отбор отказал посреди раундов — остаток в хвосте по адресу, счёт отдельно от unranked (#2629)', () => {
+  it('отбор отказал посреди раундов — остаток в хвосте по адресу, счёт отдельно от measureSkipped (#2629)', () => {
     let calls = 0;
     const selectChartList: typeof handlers.selectChartList = (...args) => {
       const real = handlers.selectChartList(...args);
@@ -115,7 +129,34 @@ describe('buildRankedOrder — пропущенные замером и хвос
       'loudness-over-floor',
       { selectChartList },
     );
-    expect(out).toEqual({ kind: 'ordered', ranks: new Map([['b', 0], ['a', 1], ['c', 2]]), unranked: 1, tailByAddress: 2 });
+    expect(out).toEqual({ kind: 'ordered', ranks: new Map([['b', 0], ['a', 1], ['c', 2]]), measureSkipped: 1, roundsUnordered: 2 });
+    if (out.kind !== 'ordered') throw new Error(out.reason);
+    expect(out.ranks.size + out.measureSkipped).toBe(4);
+    expect(out.roundsUnordered).toBeLessThanOrEqual(out.ranks.size);
+  });
+
+  it('дубль sampleId в строках — отказ с адресом, а не молча сдвинутые ранги', () => {
+    const rows = [{ sampleId: 'a', createdAt: 1 }, { sampleId: 'b', createdAt: 2 }, { sampleId: 'a', createdAt: 3 }];
+    expect(() => measuredSetOf(rows, { candidates: [m('a', 5), m('b', 9)], refusal: null })).toThrow(/дубль sampleId «a»/);
+    expect(() => measuredSetOf(rows.slice(0, 2), { candidates: [m('a', 5), m('b', 9)], refusal: null })).not.toThrow();
+  });
+});
+
+describe('дверь понижения — текст отказа измерителя доходит без изменений', () => {
+  it.each(['floor-not-measured', 'nothing-decodable'] as const)('%s: detail в ответе двери дословно', async (reason) => {
+    const row = { id: 'a', sizeBytes: 10, createdAt: new Date(0) };
+    const service = new DowngradeArchiveService({ sample: { findMany: async () => [row] } } as never, {} as never, {} as never, {} as never);
+    forced.refusal = { reason, detail: `фон не взят: 3 из 7 — «${reason}»` };
+    try {
+      const out = await service.preview('dev-1', { criterion: 'spectral-variety', bufferLimitBytes: 100 });
+      expect(out).toEqual({
+        ok: false,
+        reason: reason === 'floor-not-measured' ? 'measure_floor_not_measured' : 'measure_nothing_decodable',
+        detail: `измеритель: фон не взят: 3 из 7 — «${reason}»`,
+      });
+    } finally {
+      forced.refusal = null;
+    }
   });
 });
 

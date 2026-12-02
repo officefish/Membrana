@@ -54,10 +54,10 @@ export type OrderResult =
       readonly kind: 'ordered';
       /** Ранг с нуля. Пропущенных замером здесь НЕТ — их ранг читается как `null`. */
       readonly ranks: ReadonlyMap<string, number>;
-      /** Сколько проб замер пропустил (в `ranks` отсутствуют). */
-      readonly unranked: number;
-      /** Измерены, но раунды отбора их не упорядочили: стоят в хвосте `ranks` по адресу (#2629). */
-      readonly tailByAddress: number;
+      /** Замер пропустил: замера нет вовсе, в `ranks` отсутствуют. `ranks.size + measureSkipped = candidates.length`. */
+      readonly measureSkipped: number;
+      /** Измерены, но раунды отбора их не упорядочили: ЕСТЬ в `ranks`, в хвосте по адресу (#2629). `roundsUnordered ≤ ranks.size`. */
+      readonly roundsUnordered: number;
     }
   | {
       /** Измеритель отказал на весь набор — потребитель не гадает по пустой карте. */
@@ -66,11 +66,19 @@ export type OrderResult =
       readonly detail: string;
     };
 
-/** Соединить строки набора с исходом замера. `outcome: null` — замер не звался (набор пуст). */
+/**
+ * Соединить строки набора с исходом замера. `outcome: null` — замер не звался (набор пуст).
+ * Дубль адреса — ошибка данных и отказ здесь: молча он сдвинул бы ранги и сломал инварианты счёта.
+ */
 export function measuredSetOf(
   rows: readonly { readonly sampleId: string; readonly createdAt: number }[],
   outcome: { readonly candidates: readonly MeasuredCandidate[]; readonly refusal: MeasureRefusal | null } | null,
 ): MeasuredSet {
+  const seen = new Set<string>();
+  for (const r of rows) {
+    if (seen.has(r.sampleId)) throw new Error(`measuredSetOf: дубль sampleId «${r.sampleId}» — порядок по набору с повтором адреса не строится`);
+    seen.add(r.sampleId);
+  }
   const byId = new Map((outcome?.candidates ?? []).map((m) => [m.sampleId, m] as const));
   return {
     candidates: rows.map((r) => ({ sampleId: r.sampleId, createdAt: r.createdAt, measurement: byId.get(r.sampleId) ?? null })),
@@ -119,5 +127,5 @@ export function buildRankedOrder(measured: MeasuredSet, criterion: ChartListCrit
     });
   }
   const { ranks, tail } = rankByRounds(deps, asChartList, criterion);
-  return { kind: 'ordered', ranks, unranked: measured.candidates.length - asChartList.length, tailByAddress: tail };
+  return { kind: 'ordered', ranks, measureSkipped: measured.candidates.length - asChartList.length, roundsUnordered: tail };
 }
