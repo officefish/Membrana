@@ -1,0 +1,87 @@
+# Миграции сервера записей обязаны ПРИМЕНЯТЬСЯ, а не только читаться.
+#
+# Media накатывает миграции при старте контейнера (packages/background-media/docker/entrypoint.sh:
+# `prisma migrate deploy`). Миграция, проверенная только текстом, впервые применялась бы на проде —
+# и её отказ значит «сервер записей не поднялся». Здесь вся цепочка накатывается на ПУСТОЙ
+# Postgres той же мажорной версии, что в стеке media (docker-compose.yml: postgres:16-alpine),
+# после чего база сверяется со схемой: статус «всё применено» и нулевое расхождение.
+#
+# Секреты не нужны — база одноразовая, учётные данные заданы здесь же. Триггер сужен по путям.
+
+name: Media migrations
+
+on:
+  pull_request:
+    paths:
+      - 'packages/background-media/prisma/**'
+      - '.github/workflows/media-migrations.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: media-migrations-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  apply:
+    name: Миграции media применяются на пустой базе
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: postgresql://membrana:membrana@127.0.0.1:5432/membrana_media
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: membrana
+          POSTGRES_PASSWORD: membrana
+          POSTGRES_DB: membrana_media
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U membrana -d membrana_media"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # Не использовать cache: yarn в setup-node — на раннере это Yarn 1 и ломает шаг до Corepack.
+      - name: Enable Corepack (Yarn 4 из packageManager)
+        run: |
+          corepack enable
+          corepack prepare yarn@4.5.0 --activate
+          echo "YARN_CACHE_FOLDER=$(yarn config get cacheFolder)" >> "$GITHUB_ENV"
+
+      - name: Yarn Berry cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.YARN_CACHE_FOLDER }}
+          key: ${{ runner.os }}-yarn-${{ hashFiles('yarn.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-yarn-
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Накат всей цепочки на пустую базу (как entrypoint media)
+        working-directory: packages/background-media
+        run: yarn prisma migrate deploy
+
+      # Оба шага падают сами: `migrate status` — ненулевым кодом при неприменённых или упавших
+      # миграциях, `migrate diff --exit-code` — кодом 2, если база после наката не равна схеме.
+      - name: Сверка — всё применено, база равна схеме
+        working-directory: packages/background-media
+        run: |
+          yarn prisma migrate status
+          yarn prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code

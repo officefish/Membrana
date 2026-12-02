@@ -5,6 +5,7 @@ import {
   BUFFER_POLICY_MODES,
   SMART_CLEANUP_SELECTIONS,
 } from './buffer-policy';
+import { SESSION_CRITERIA, SESSION_POLICY_DENY_REASON } from './session-policy';
 
 /** Каркас параметров умной очистки (#2308, M1) — без алгоритма (T12). Все три обязательны. */
 export class SmartCleanupParamsDto {
@@ -25,6 +26,18 @@ export class BufferPolicyDto {
 
   @ApiPropertyOptional({ type: SmartCleanupParamsDto, nullable: true, description: 'Required for smart_cleanup; null for stop' })
   params?: SmartCleanupParamsDto | null;
+}
+
+/** Политика сессии записи (#2736, вердикт M1). Все поля необязательны: нет поля — колонка не тронута. */
+export class SessionPolicyDto {
+  @ApiPropertyOptional({ example: false })
+  enabled?: boolean;
+  @ApiPropertyOptional({ example: 240, minimum: 30, maximum: 600, description: 'Integer minutes' })
+  durationMinutes?: number;
+  @ApiPropertyOptional({ example: 200, minimum: 1, maximum: 10000, description: 'Samples selected at session close' })
+  selectionLimit?: number;
+  @ApiPropertyOptional({ enum: SESSION_CRITERIA, example: 'loudness-over-floor' })
+  criterion?: (typeof SESSION_CRITERIA)[number];
 }
 
 export class DeviceMembraneContextDto {
@@ -58,6 +71,9 @@ export class DeviceMembraneContextDto {
     description: 'ADR-0033: resume the board scenario on Studio start if it was running at shutdown/crash. Boolean only; absent = keep stored value.',
   })
   scenarioAutoResume?: boolean;
+
+  @ApiPropertyOptional({ type: SessionPolicyDto, description: 'Effective recording-session policy (#2736). Partial; absent = keep stored. Unknown keys are ignored; the enable timestamp is server-set.' })
+  sessionPolicy?: SessionPolicyDto;
 }
 
 /**
@@ -68,8 +84,8 @@ export class DeviceMembraneSyncResponseDto {
   @ApiProperty({ example: true })
   ok!: boolean;
 
-  @ApiPropertyOptional({ enum: BUFFER_POLICY_DENY_REASONS, description: 'Present only when ok=false' })
-  reason?: (typeof BUFFER_POLICY_DENY_REASONS)[number];
+  @ApiPropertyOptional({ enum: [...BUFFER_POLICY_DENY_REASONS, SESSION_POLICY_DENY_REASON], description: 'Present only when ok=false' })
+  reason?: (typeof BUFFER_POLICY_DENY_REASONS)[number] | typeof SESSION_POLICY_DENY_REASON;
 
   @ApiPropertyOptional({ format: 'uuid' })
   id?: string;
@@ -196,4 +212,7 @@ export class QuotaResponseDto {
     description: 'ADR-0033: resume the board scenario on Studio start if it was running at shutdown/crash (off by default).',
   })
   scenarioAutoResume!: boolean;
+
+  @ApiProperty({ nullable: true, type: Object, example: null, description: 'Recording-session cleanup marker (#2736, M3): wire only, always null until the session machine lands.' })
+  sessionCleanup!: null;
 }
