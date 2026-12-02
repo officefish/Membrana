@@ -5,8 +5,14 @@
 > (pinned вне бюджета — importance.json ПРОВОДИТСЯ в отбор; comparator ординалами,
 > recency — последний ключ). Полная лента и вытесненное — в архиве, не потеряно.
 
-Записей: 51 · бюджет 14390/14400 · статус ok
-<!-- archive_from: docs/virtual-team/memory/archive/rodchenko.jsonl · transferred: 394 (причины в op-log) -->
+Записей: 51 · бюджет 14388/14400 · статус ok
+<!-- archive_from: docs/virtual-team/memory/archive/rodchenko.jsonl · transferred: 395 (причины в op-log) -->
+
+### 2026-12-02 · позиция · team-evening-feedback
+
+> Оценка артефактов: STRATEGY_DAY/MAIN_DAY_ISSUE явно говорят: форма политики в кабинете — если останется окно; код дня это выдержал — формы p2 в развёрнутом диффе нет, что правильно (контракт p1b только что появился, форму по нему делать рано). Code-review отмечает: «UI-формы p2 […]
+
+— источник: `docs/seanses/team-evening-feedback-2026-12-02.md#reply-1`
 
 ### 2026-11-21 · позиция · device-recording-sessions-m0-order
 
@@ -302,14 +308,8 @@
 
 — источник: `docs/seanses/team-evening-feedback-2026-09-07.md#reply-1`
 
-### 2026-09-06 · позиция · buffer-full-stop-m0-order
+### 2026-08-04 · позиция · static-mmbrn-container-m3-access
 
-> С витрины оператора: окно нельзя проектировать, пока неизвестно, из каких полей ответа оно собирается и что именно на приборе уже стоит. Иначе кнопки «вывезти / почистить / сменить тариф» повисают в воздухе, а состояние «буфер полон» вне окна станет декорацией. Окно — хвост […] _(реплик в сеансе: 6)_
+> Видимость полей разнесена до ответа API: `sensitive.reason` и `location.kind` входят в metadata, `location.ref` выдаётся только действием `read-ref`, байты — только `read-bytes`. _(реплик в сеансе: 6)_
 
-— источник: `docs/seanses/buffer-full-stop-m0-order-2026-09-06.md#reply-1`
-
-### 2026-08-04 · позиция · static-mmbrn-container-m4-storage
-
-> M4 назначает наблюдаемые значения и вещдоки, но не UI, цвет, текст статуса, endpoint или download flow. Любое представление этих метрик остаётся предметом M5-M6. _(реплик в сеансе: 6)_
-
-— источник: `docs/seanses/static-mmbrn-container-m4-storage-2026-08-04.md#reply-1`
+— источник: `docs/seanses/static-mmbrn-container-m3-access-2026-08-04.md#reply-1`

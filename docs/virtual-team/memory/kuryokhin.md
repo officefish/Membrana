@@ -5,8 +5,14 @@
 > (pinned вне бюджета — importance.json ПРОВОДИТСЯ в отбор; comparator ординалами,
 > recency — последний ключ). Полная лента и вытесненное — в архиве, не потеряно.
 
-Записей: 51 · бюджет 14379/14400 · статус ok
-<!-- archive_from: docs/virtual-team/memory/archive/kuryokhin.jsonl · transferred: 396 (причины в op-log) -->
+Записей: 51 · бюджет 14354/14400 · статус ok
+<!-- archive_from: docs/virtual-team/memory/archive/kuryokhin.jsonl · transferred: 397 (причины в op-log) -->
+
+### 2026-12-02 · позиция · team-evening-feedback
+
+> Оценка артефактов: DAY_PLAN (в составе STRATEGY_DAY/MAIN_DAY_ISSUE) корректно говорит: сегодня Музыкант не на FFT-магистрали, стык с дежурством узла без смены DSP. DAILY_CODE_REVIEW это подтверждает: в развёрнутом диффе продуктовый DSP/Web Audio не тронут — большой плюс к […]
+
+— источник: `docs/seanses/team-evening-feedback-2026-12-02.md#reply-1`
 
 ### 2026-11-21 · позиция · device-recording-sessions-m0-order
 
@@ -301,12 +307,6 @@
 > **Оценка артефактов:** Аудио-path затронут эпиком (#2314/#2324), но C2 (Web Audio только через audio-engine) в daily-срезе не виден — тела PR срезаны. Ритуальные документы дня чисты, выкатка media@17473545 в журнале — pass. **Итоги дня:** Удержание на приборе (device-hold) — […]
 
 — источник: `docs/seanses/team-evening-feedback-2026-09-07.md#reply-1`
-
-### 2026-09-06 · позиция · buffer-full-stop-m0-order
-
-> С тракта ночи 05→06.09 слышно одно: прибор продолжал слать пробы под 413 ~600/час, а телеметрия узла оборвалась в ту же минуту. Это два разных канала одного «оркестра». Кандидат «жизнь после остановки» — про то, что должно звучать дальше (телеметрия, признаки жизни, квота); […] _(реплик в сеансе: 6)_
-
-— источник: `docs/seanses/buffer-full-stop-m0-order-2026-09-06.md#reply-1`
 
 ### 2026-07-23 · позиция · llm-procedure-channels-m4a-agent-usage
 

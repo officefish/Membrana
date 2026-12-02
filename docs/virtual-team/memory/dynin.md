@@ -5,8 +5,14 @@
 > (pinned вне бюджета — importance.json ПРОВОДИТСЯ в отбор; comparator ординалами,
 > recency — последний ключ). Полная лента и вытесненное — в архиве, не потеряно.
 
-Записей: 50 · бюджет 14311/14400 · статус ok
-<!-- archive_from: docs/virtual-team/memory/archive/dynin.jsonl · transferred: 397 (причины в op-log) -->
+Записей: 50 · бюджет 14286/14400 · статус ok
+<!-- archive_from: docs/virtual-team/memory/archive/dynin.jsonl · transferred: 398 (причины в op-log) -->
+
+### 2026-12-02 · позиция · team-evening-feedback
+
+> Оценка артефактов: На чистом ядре сегодня конкретика есть — `openBlocker` / `closeRequestsFor` / `snapshotOf` из m2 части 1 — чистые функции, без UI и без побочных эффектов; срок = `startedAt + duration`, не «время тика» — правильная семантика. m2a (вынос `ranked-order`) — […]
+
+— источник: `docs/seanses/team-evening-feedback-2026-12-02.md#reply-1`
 
 ### 2026-11-21 · позиция · device-recording-sessions-m0-order
 
@@ -301,9 +307,3 @@
 > **Оценка артефактов:** В видимом diff нет FFT/спектра — день чисто продуктовый (buffer/UI). Предикат «буфер полон» и fail-closed на stop (#2324) — зона correctness, требует отдельного прохода; в daily-срезе дифф срезан. **Итоги дня:** По замыслу: гейт умной очистки «до алгоритма […]
 
 — источник: `docs/seanses/team-evening-feedback-2026-09-07.md#reply-1`
-
-### 2026-09-06 · позиция · buffer-full-stop-m0-order
-
-> Формализую. G = ({P, C, S, W, L}, E), где P — политика, C — код отказа, S — остановка на приборе, W — окно, L — жизнь после остановки. Ребро (A,B) ∈ E ⇔ вердикт A — необходимый вход постановки B. Из подсказок повестки: (P,C), (C,S), (C,W), (S,W). L независима от W; связь L с […] _(реплик в сеансе: 6)_
-
-— источник: `docs/seanses/buffer-full-stop-m0-order-2026-09-06.md#reply-1`

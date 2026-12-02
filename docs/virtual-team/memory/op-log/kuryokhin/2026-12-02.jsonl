@@ -1,1 +1,4 @@
 {"ts":"2026-12-02T07:55:04.001Z","persona":"kuryokhin","verb":"rebuild_report","ref":"retained:51","origin":"persona-extract"}
+{"ts":"2026-12-02T14:52:56.825Z","persona":"kuryokhin","verb":"write_operational","ref":"kuryokhin-2026-12-02-team-evening-feedback","origin":"persona-extract"}
+{"ts":"2026-12-02T14:52:56.825Z","persona":"kuryokhin","verb":"transfer_to_archive","ref":"kuryokhin-2026-09-06-buffer-full-stop-m0-order","reason":"budget_evict","origin":"persona-extract","class":"position"}
+{"ts":"2026-12-02T14:52:56.825Z","persona":"kuryokhin","verb":"rebuild_report","ref":"retained:51","origin":"persona-extract"}
