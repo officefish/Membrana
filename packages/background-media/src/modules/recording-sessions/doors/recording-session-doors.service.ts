@@ -3,13 +3,15 @@
  * Наружу — коды машины плюс фраза; адресов файлов, идентификаторов проб, номера задания, `cleanupSeq` и лиза в ответе
  * нет: поля перечислены поимённо. Удаления здесь НЕТ: `drop_unplaced` в сухом ходе — всегда отказ без единой записи.
  */
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { APP_CONFIG } from '../../../config/config.tokens';
+import type { AppConfig } from '../../../config/env.schema';
 import type { RecordingSession, RecordingSessionCloseJob } from '../../../prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import type { RetryPolicyJobStatus } from '../../downgrade-archive/purge-retry-policy';
 import { PAUSE_CLOSE_FAILED } from '../close/recording-session-close.runner';
 import { PAUSE_AWAITING_RELEASE } from '../lifecycle/recording-session-lifecycle.service';
-import { NO_SESSION_WORDS, RESOLVE_WORDS, describeSession } from './session-words';
+import { NO_SESSION_WORDS, PAUSE_NO_SPACE, RESOLVE_WORDS, describeSession } from './session-words';
 const JOB_PENDING: RetryPolicyJobStatus = 'pending';
 const JOB_RETRY: RetryPolicyJobStatus = 'retry';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -40,7 +42,7 @@ function publicOutcomes(raw: unknown) {
 @Injectable()
 export class RecordingSessionDoorsService {
   private readonly logger = new Logger(RecordingSessionDoorsService.name);
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, @Inject(APP_CONFIG) private readonly config: Pick<AppConfig, 'SESSION_PURGE_LIVE_ENABLED'>) {}
 
   async current(deviceId: string, now: Date) {
     const s = await this.prisma.recordingSession.findFirst({ where: { deviceId }, orderBy: { seq: 'desc' }, include: { closeJob: true } });
@@ -63,7 +65,8 @@ export class RecordingSessionDoorsService {
       ...(s.closedAt ? { closedAt: s.closedAt.toISOString() } : {}),
       message,
       canRetry: retryKind(s, job, now) !== null,
-      canDropUnplaced: false, // сухой ход: непоместившихся не бывает, пока ничего не переносится
+      // «Нет места» бывает только при живом переносе: ключ читается так же, как у исполнителя закрытия.
+      canDropUnplaced: s.state === 'pause' && s.pauseReason === PAUSE_NO_SPACE && this.config.SESSION_PURGE_LIVE_ENABLED === true,
       ...(job ? { job: { phase: job.phase, status: job.status, attempt: job.attempt, nextAttemptAt: job.nextAttemptAt?.toISOString() ?? null, outcomes: publicOutcomes(job.outcomes) } } : {}),
     };
   }

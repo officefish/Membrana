@@ -14,7 +14,7 @@ import { DevicesService } from '../../devices/devices.service';
 import { CLOSE_REASON_DEVICE_BUFFER_FULL } from '../close/buffer-full-close';
 import { SELECTION_MODES } from '../close/session-close-plan';
 import { RecordingSessionDoorsController } from './recording-session-doors.controller';
-import { RecordingSessionDoorsService } from './recording-session-doors.service';
+import { RecordingSessionDoorsService, retryKind } from './recording-session-doors.service';
 import { SessionCleanupSource } from './session-cleanup.source';
 import { CLOSE_REASON_WORDS, NEUTRAL_WORDS, NO_SESSION_WORDS, PAUSE_REASONS, RESOLVE_WORDS, SESSION_STATES, describeSession } from './session-words';
 type Row = Record<string, unknown>;
@@ -30,7 +30,7 @@ const hit = (row: Row, where: Row) => Object.entries(where).every(([k, c]) => {
   return 'gt' in o ? row[k] instanceof Date && (row[k] as Date) > o.gt! : row[k] !== o.not;
 });
 
-function make(sessions: Row[] = [], jobs: Row[] = [], sessionPolicyEnabled = false) {
+function make(sessions: Row[] = [], jobs: Row[] = [], sessionPolicyEnabled = false, live = false) {
   let writes = 0;
   const table = (rows: Row[]) => ({
     findFirst: async ({ where, orderBy }: { where: Row; orderBy?: Row }) => {
@@ -46,7 +46,7 @@ function make(sessions: Row[] = [], jobs: Row[] = [], sessionPolicyEnabled = fal
     },
   });
   const prisma = { recordingSession: table(sessions), recordingSessionCloseJob: table(jobs), device: { findUnique: async () => ({ id: 'dev-1', sessionPolicyEnabled, bufferPolicy: 'stop', bufferPolicyParams: null }) }, sample: { findMany: async () => [] }, deviceWorkspace: { count: async () => 0 }, $transaction: async (fn: (tx: unknown) => unknown) => fn(prisma) };
-  const doors = new RecordingSessionDoorsService(prisma as never);
+  const doors = new RecordingSessionDoorsService(prisma as never, { SESSION_PURGE_LIVE_ENABLED: live });
   return { doors, prisma, sessions, jobs, writes: () => writes, retry: (deviceId = 'dev-1', id = S1) => doors.resolve(deviceId, id, 'retry', NOW) };
 }
 
@@ -67,6 +67,17 @@ describe('словарь человека', () => {
     }
     expect(describeSession({ state: 'closed_early', closeReason: 'device_buffer_full' }).message).toContain('раньше срока: буфер прибора заполнился. Записи не потеряны');
     Object.values({ ...NO_SESSION_WORDS, ...RESOLVE_WORDS }).forEach(plain);
+  });
+  it('фраза не обещает невыполнимого: «Повторить» — только там, где повтор возможен; у closed_early по одной точке на предложение', () => {
+    const waiting = { phase: 'select', status: 'retry', attempt: 1, nextAttemptAt: HOUR_AHEAD, outcomes: null };
+    for (const codes of [...SESSION_STATES.map((state) => ({ state, pauseReason: null as string | null })), ...PAUSE_REASONS.map((pauseReason) => ({ state: 'pause' as const, pauseReason }))]) {
+      const retryable = [null, waiting].some((j) => retryKind(codes, j, NOW) !== null);
+      expect([codes, describeSession({ ...codes, closeReason: 'duration' }).message.includes('Повторить') && !retryable]).toEqual([codes, false]);
+    }
+    expect(RESOLVE_WORDS.invalid_action).toBe('Неизвестное действие.');
+    for (const closeReason of [...Object.keys(CLOSE_REASON_WORDS), 'brand_new', null]) {
+      expect(describeSession({ state: 'closed_early', closeReason }).message).toMatch(/^Сессия завершена раньше срока(: [а-яё ]+)?. Записи не потеряны: [^.{}]+.$/);
+    }
   });
   it('неизвестный код дверь не роняет: нейтральная фраза и отчёт', async () => {
     expect(describeSession({ state: 'idle' })).toEqual({ message: NEUTRAL_WORDS, unknown: ['state:idle'] });
@@ -112,10 +123,10 @@ describe('POST resolve', () => {
     expect([m.jobs[0], m.sessions[0], m.writes()]).toEqual([job({ ...waiting, nextAttemptAt: null }), session({ pauseReason: 'awaiting_release' }), 1]);
   });
   it('drop_unplaced в сухом ходе — всегда action_not_applicable и ни одной записи', async () => {
-    for (const pauseReason of PAUSE_REASONS) {
-      const m = make([session({ pauseReason })], [job()]);
+    for (const [pauseReason, live] of PAUSE_REASONS.flatMap((p) => [[p, false], [p, true]] as const)) {
+      const m = make([session({ pauseReason })], [job()], false, live);
       expect(await m.doors.resolve('dev-1', S1, 'drop_unplaced', NOW)).toEqual({ ok: false, reason: 'action_not_applicable', message: 'Сейчас удалять нечего: пробный режим ничего не переносит и не удаляет.' });
-      expect([m.writes(), m.jobs[0], (await m.doors.current('dev-1', NOW)).canDropUnplaced]).toEqual([0, job(), false]);
+      expect([m.writes(), m.jobs[0], (await m.doors.current('dev-1', NOW)).canDropUnplaced]).toEqual([0, job(), live && pauseReason === 'no_space']); // признак вычислен: в сухом ходе (ключ выключен) — всегда false
     }
   });
   it('чужая сессия — unknown_session; незнакомое действие и пустое тело — invalid_action; запись не идёт', async () => {
