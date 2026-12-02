@@ -26,6 +26,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { CollectionsService } from '../collections/collections.service';
 import { effectiveBufferPolicy } from '../devices/buffer-policy';
 import { DevicesService, type DeviceQuotaDto } from '../devices/devices.service';
+import { isRecordingSessionFolder, RECORDING_SESSION_FOLDER_REFUSAL, requestCloseOnBufferFullQuietly } from '../recording-sessions/close/buffer-full-close';
 import {
   axisRefuses,
   buildBufferOverflowRefusal,
@@ -222,6 +223,7 @@ export class SamplesService {
     if (subject) {
       const quota = await this.devices.getQuota(deviceId);
       if (axisRefuses(quota[subject], parsed.sizeBytes)) {
+        if (subject === 'buffer') await requestCloseOnBufferFullQuietly(this.prisma, deviceId, new Date()); // П9: первый отказ просит закрытие сессии
         return buildBufferOverflowRefusal({
           subject,
           quota,
@@ -569,6 +571,10 @@ export class SamplesService {
   private assertUploadAllowed(collection: Collection): void {
     if (collection.kind === 'system' && collection.systemKey === TARIFF_DATASET_SYSTEM_KEY) {
       throw new BadRequestException('Cannot upload to tariff dataset collection');
+    }
+    // Папка сессии записи (M4 К8): публичные загрузка, `move` и `move-batch` в неё закрыты — кладёт только исполнитель закрытия.
+    if (isRecordingSessionFolder(collection)) {
+      throw new BadRequestException({ code: RECORDING_SESSION_FOLDER_REFUSAL, detail: 'Cannot place samples into a recording session collection' });
     }
   }
 }
