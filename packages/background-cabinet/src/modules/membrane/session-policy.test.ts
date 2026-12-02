@@ -122,6 +122,16 @@ describe('служба политики сессии: запись → разн�
     await expect(make({ node: null }).service.readNodePolicy('u-1', 'n-1')).rejects.toMatchObject({ status: 404 });
   });
 
+  it('прибор: несопряжённый узел — запись отвечает node_not_paired и при стоящей привязке; чтение отдаёт умолчания', async () => {
+    const node = { id: 'n-1', membrane: { id: 'm-1', userId: 'u-1' }, device: null };
+    const bound = make({ node, session: { ...SHARED, binding: true } });
+    expect(await bound.service.setNodePolicy('u-1', 'n-1', BODY)).toEqual({ ok: false, reason: 'node_not_paired' });
+    expect(await make({ session: { ...SHARED, binding: true } }).service.setNodePolicy('u-1', 'n-1', BODY)).toEqual({ ok: false, reason: 'binding_active' });
+    const own = { nodeId: 'n-1', sessionPolicy: DEFAULT_SESSION_POLICY };
+    expect(await make({ node }).service.readNodePolicy('u-1', 'n-1')).toEqual({ ...own, effectiveSessionPolicy: DEFAULT_SESSION_POLICY, subject: 'device' });
+    expect(await bound.service.readNodePolicy('u-1', 'n-1')).toEqual({ ...own, effectiveSessionPolicy: SHARED, subject: 'membrane' });
+  });
+
   it('порядок несущий: рассылка идёт ПОСЛЕ успешной записи — не раньше и не вместо неё', async () => {
     const { service, prisma, fanout } = make();
     await service.setMembranePolicy('m-1', { ...BODY, binding: false });

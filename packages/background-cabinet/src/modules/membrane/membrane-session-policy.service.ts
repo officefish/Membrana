@@ -45,18 +45,19 @@ export class MembraneSessionPolicyService {
 
   /** Своя политика прибора и действующая — с указанием, чья строка действует (`subject`). */
   async readNodePolicy(userId: string, nodeId: string) {
-    const { node, membrane } = await this.ownedNode(userId, nodeId);
-    const effective = explainDeviceSessionPolicy({ membrane, device: node.device });
+    const { node, policyRow } = await this.ownedNode(userId, nodeId);
+    const effective = explainDeviceSessionPolicy({ membrane: policyRow, device: node.device });
     return { nodeId: node.id, sessionPolicy: deviceSessionPolicy(node.device), effectiveSessionPolicy: effective.policy, subject: effective.subject };
   }
 
   /** Своя политика прибора → этот прибор. При стоящей привязке — отказ `binding_active`, как у буфера. */
   async setNodePolicy(userId: string, nodeId: string, raw: unknown): Promise<(Written & { nodeId: string }) | Denied> {
-    const { node, membrane } = await this.ownedNode(userId, nodeId);
+    const { node, policyRow } = await this.ownedNode(userId, nodeId);
     const parsed = parseSessionPolicy(raw);
     if (!parsed.ok) return parsed;
-    if (membrane?.binding === true) return { ok: false, reason: 'binding_active' };
+    // Порядок отказов: форма → сопряжение → привязка. Без прибора нет строки, которую привязка защищает.
     if (!node.device) return { ok: false, reason: 'node_not_paired' };
+    if (policyRow?.binding === true) return { ok: false, reason: 'binding_active' };
 
     const { enabled, durationMinutes, selectionLimit, criterion } = parsed.policy;
     await this.prisma.device.update({
@@ -78,7 +79,7 @@ export class MembraneSessionPolicyService {
     const node = await this.prisma.node.findUnique({ where: { id: nodeId }, include: { membrane: true, device: true } });
     if (!node) throw new NotFoundException('Node not found');
     if (node.membrane.userId !== userId) throw new ForbiddenException('Node access denied');
-    const membrane = await this.prisma.membraneSessionPolicy.findUnique({ where: { membraneId: node.membrane.id } });
-    return { node, membrane };
+    const policyRow = await this.prisma.membraneSessionPolicy.findUnique({ where: { membraneId: node.membrane.id } });
+    return { node, policyRow };
   }
 }
