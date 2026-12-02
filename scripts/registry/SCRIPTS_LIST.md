@@ -7,8 +7,8 @@
 
 | Field | Value |
 |-------|-------|
-| Date | 2026-11-21 |
-| Head SHA | e6e6483cc095be916731dbb8c586921b08202f9d |
+| Date | 2026-12-02 |
+| Head SHA | ce7a2be28bc70e2de96251ed00c72437c005e106 |
 | Source | yarn scripts:registry --report |
 | SoT | scripts/** (code) + package.json#scripts |
 
