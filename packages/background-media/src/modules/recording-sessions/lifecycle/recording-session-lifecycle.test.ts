@@ -135,6 +135,36 @@ describe('просьба и захват закрытия', () => {
   });
 });
 
+describe('сбой, просроченная первая сессия, повтор тика (ревью ведущего блока)', () => {
+  it('обрыв между захватом и заданием: пауза «ждёт освобождения» без задания — тик досоздаёт одно; пауза с иной причиной задания не получает', async () => {
+    const paused = { state: 'pause', pauseReason: 'awaiting_release', closeRequestReason: 'duration', closeRequestedAt: ago(5), closedAt: ago(5), closeReason: 'duration' };
+    const { service, jobs } = make([device('a'), device('b')], [session('a', 1, paused), session('b', 1, { ...paused, pauseReason: 'no_space' })]);
+    expect(await service.tick(NOW)).toMatchObject({ opened: 0, requested: 0, captured: 0, jobsCreated: 1, errors: 0 });
+    expect(await service.tick(NOW)).toMatchObject({ jobsCreated: 0, errors: 0 });
+    expect(jobs.map((j) => j.sessionId)).toEqual(['a-s1']);
+  });
+
+  it('первая сессия просрочена сразу: один тик открывает от включения, просит по сроку, захватывает и заводит задание', async () => {
+    const enabledAt = ago(600);
+    const deadline = ago(360);
+    const { service, sessions, jobs } = make([device('a', { sessionEnabledAt: enabledAt })]);
+    expect(await service.tick(NOW)).toEqual({ opened: 1, requested: 1, captured: 1, jobsCreated: 1, skipped: 0, errors: 0, skipReasons: [] });
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]).toMatchObject({ seq: 1, startedAt: enabledAt, state: 'pause', pauseReason: 'awaiting_release', closeRequestReason: 'duration', closeRequestedAt: deadline, closedAt: deadline, closeReason: 'duration' });
+    expect(jobs.map((j) => j.sessionId)).toEqual([sessions[0]!.id]);
+  });
+
+  it('два тика подряд с тем же now: второй ничего не открывает, не просит, не захватывает и не заводит; причина и времена те же, задание одно', async () => {
+    const { service, sessions, jobs } = make([device('a', { sessionPolicyEnabled: false }), device('b')], [session('a', 1, { startedAt: ago(300) })]);
+    expect(await service.tick(NOW)).toMatchObject({ opened: 1, requested: 1, captured: 1, jobsCreated: 1, errors: 0 });
+    expect(sessions[0]).toMatchObject({ closeReason: 'duration', closedAt: ago(60) });
+    const after = JSON.stringify([sessions, jobs]);
+    expect(await service.tick(NOW)).toMatchObject({ opened: 0, requested: 0, captured: 0, jobsCreated: 0, errors: 0 });
+    expect(JSON.stringify([sessions, jobs])).toBe(after);
+    expect(jobs).toHaveLength(1);
+  });
+});
+
 describe('claimCloseJob: лиз 10 минут условной записью', () => {
   it('свободное задание — выдан; живой лиз — отказ; после истечения — выдан снова; чужой sessionId — отказ', async () => {
     const { service, jobs } = make([], [], [{ sessionId: 's1', leaseUntil: null }]);
