@@ -1,0 +1,179 @@
+{
+  "schema": "sprint-cut/1",
+  "sprintId": "recording-sessions",
+  "taskId": "recording-sessions",
+  "mode": "explicit-honest",
+  "cutBy": "vesnin",
+  "//why": "Эпик заседания device-recording-sessions (закрыто 21.11, PR #2730): docs/meeting/device-recording-sessions/EPIC_RECORDING_SESSIONS.md. Прибор на круглосуточном дежурстве забивает буфер примерно за шесть часов; сессии записи отбирают лучшее в библиотеку и освобождают буфер. Магистраль дня 02.12 — выбор владельца.",
+  "//order": "Строго по порядку: s0 → p1 → m1 → m2a → m2 → m3 → p2 → r1a → r1b → c1 (правки резчика 02.12: s0 тоньше — только схема, флаги и приём полей; общая выборка вынесена в m2a; папка и кольцо — два блока; форма кабинета после m3). s0 рождает ВСЮ схему базы сервера записей для сессий одним куском. Рядом можно вести только p1 с m1 (разные пакеты) при втором рабочем дереве. Боевое включение — не блок: только слово владельца после показа сухого прогона.",
+  "//dod": "s0: миграции аддитивные, сервер записей принимает политику сессии рассылкой контекста и ставит sessionEnabledAt при enabled false→true; p1: политика хранится на приборе и на мембране с привязкой, эффективная = привязка ? мембрана : прибор, enabled=false по умолчанию; p2: форма в кабинете, границы 30–600 минут; m1–m3: машина в сухом ходе (SESSION_PURGE_LIVE_ENABLED=false, тик office под выключенным флагом) — ничего не переносит и не удаляет; r1: папка сессии и кольцо в том же сухом ходе; c1: прибор читает sessionCleanup из /quota. Обязательные условия аудитов (раздел эпика) — зубами с красным входом.",
+  "//out-of-scope": "Боевое удаление и включение ключа; удаление записей до сессий (А1) — после показа владельцу; локальный сервер, события обнаружения, многоканальный звук; выкатки (руками владельца).",
+  "//review": "Ревью персон с предметом: Тарасов — миграции, лиз в БД, согласие с ADR-0032; Дынин — предикаты окна сессии, «освобождение подтверждено», счёт need — с красными входами; Родченко — форма кабинета и доступность; Ожегов — слова человеку (состояния, паузы, отказы); Курёхин — поведение удержания на приборе.",
+  "window": {
+    "from": "2026-12-02T11:00:00+03:00",
+    "to": "2026-12-04T21:00:00+03:00"
+  },
+  "blocks": [
+    {
+      "blockId": "s0-media-session-carriers",
+      "persona": "tarasov",
+      "context": "tarasov",
+      "zone": [
+        "packages/background-media/prisma/schema.prisma",
+        "packages/background-media/prisma/migrations",
+        "packages/background-media/src/modules/devices",
+        "packages/background-media/src/config/env.schema.ts",
+        "packages/background-office/src/config/env.schema.ts"
+      ],
+      "estimate": {
+        "changedLines": 340
+      },
+      "//": "Только несущее: вся схема сервера записей для сессий одним куском (поля политики и sessionEnabledAt на Device; RecordingSession с @@unique([deviceId, seq]); задание закрытия; журнал вытеснения папок; folderCollectionId), аддитивные миграции, приём полей политики в PATCH контекста мембраны, флаги SESSION_PURGE_LIVE_ENABLED и RECORDING_SESSIONS_TICK_ENABLED (оба выкл.). В /quota — только провод поля sessionCleanup со значением null; источник значения — блок m3. Логики машины здесь нет.",
+      "revisionAt": "2026-12-02T11:20:00+03:00",
+      "revisionOf": "ee98460b636d60f2f08ac7d54752a5f948a007b0b0d54540c6aaab7b5b9edbe3"
+    },
+    {
+      "blockId": "p1-cabinet-session-policy",
+      "persona": "vesnin",
+      "context": "vesnin",
+      "zone": [
+        "packages/background-cabinet/prisma/schema.prisma",
+        "packages/background-cabinet/prisma/migrations",
+        "packages/background-cabinet/src/modules/membrane",
+        "packages/background-cabinet/src/modules/pair/membrane-context-fanout.service.ts"
+      ],
+      "estimate": {
+        "changedLines": 380
+      },
+      "//": "M1: колонки Device.sessionPolicy* и таблица MembraneSessionPolicy с binding (по образцу MembraneBufferPolicy), проверка границ, служба чтения/записи и эффективной политики (привязка ? мембрана : прибор), двери кабинета, доставка рассылкой контекста. Истина политики — кабинет (вердикт M1); поля на сервере записей (блок s0) — копия, доставленная рассылкой, как у политики буфера, второго источника истины нет. Файлом рассылки владеет этот блок: остальные блоки его не правят.",
+      "revisionAt": "2026-12-02T11:20:00+03:00",
+      "revisionOf": "435890965c21248c985ffb666ed4b9e7d9c7b0a034c59d758f9eebc7144eb294"
+    },
+    {
+      "blockId": "m1-session-lifecycle-and-tick",
+      "persona": "tarasov",
+      "context": "tarasov",
+      "zone": [
+        "packages/background-media/src/modules/recording-sessions/lifecycle",
+        "packages/background-office/src/modules/recording-sessions-tick"
+      ],
+      "estimate": {
+        "changedLines": 360
+      },
+      "//": "M3 П1, П2, П8, П12: служебная дверь tick под ApiTokenGuard, открытие сессии (seq = last + 1 под уникальным ключом), просьба и захват закрытия условным updateMany, лиз в БД; cron office раз в минуту под выключенным флагом.",
+      "revisionAt": "2026-12-02T11:20:00+03:00",
+      "revisionOf": "9418f1a010cc6bfb4dd7d9f9fef6d4d361131fd9dd65cabf7c173725418f8df2"
+    },
+    {
+      "blockId": "m2a-shared-selection",
+      "persona": "dynin",
+      "context": "dynin",
+      "zone": [
+        "packages/background-media/src/modules/downgrade-archive"
+      ],
+      "estimate": {
+        "changedLines": 200
+      },
+      "//": "Вынос сборки кандидатов и порядка по критерию из понижения тарифа в общую функцию — без смены поведения понижения (зуб: прежние тесты зелёные без правок).",
+      "revisionAt": "2026-12-02T11:20:00+03:00",
+      "revisionOf": "98a1d8f5de6f80becc5f1c1f16447620b59ee3146b2d74ab1cb2f6368de69fcc"
+    },
+    {
+      "blockId": "m2-session-close-runner-dry",
+      "persona": "dynin",
+      "context": "dynin",
+      "zone": [
+        "packages/background-media/src/modules/recording-sessions/close",
+        "packages/background-media/src/modules/samples"
+      ],
+      "estimate": {
+        "changedLines": 400
+      },
+      "//": "M3 П3–П6, П9, П13, П14: окно сессии, выборка через общую функцию, отказ замера → последние N и отметка «выборка без замера», снимок остатка с перепроверкой пометки, предикат «освобождение подтверждено» (без «буфер = 0»), просьба закрытия по первому отказу полного буфера и по порогу, фазы в задании. Сухой ход: переноса и удаления нет. Здесь же отказ публичного вноса проб в папку сессии.",
+      "revisionAt": "2026-12-02T11:20:00+03:00",
+      "revisionOf": "f674c839553b16444bc64512ad2d48c5a63f7e2e084ea43d9d2c08514b1990ba"
+    },
+    {
+      "blockId": "m3-session-doors",
+      "persona": "ozhegov",
+      "context": "ozhegov",
+      "zone": [
+        "packages/background-media/src/modules/recording-sessions/doors"
+      ],
+      "estimate": {
+        "changedLines": 320
+      },
+      "//": "M3 П7, П10: двери current и resolve {retry | drop_unplaced}; явный путь снятия no_space — успешный повтор тика снимает паузу, после drop_unplaced и ручного выноса retry запускает проверку; причины пауз словами человека; источник значения sessionCleanup для /quota (в сухом ходе seq не растёт).",
+      "revisionAt": "2026-12-02T11:20:00+03:00",
+      "revisionOf": "6b1a803fb00b598c2e0f9e66709c11f32772cc20c4a5c01526d5c8169ca76c06"
+    },
+    {
+      "blockId": "p2-cabinet-session-policy-form",
+      "persona": "rodchenko",
+      "context": "rodchenko",
+      "zone": [
+        "apps/cabinet/src/components/membrane",
+        "apps/cabinet/src/components/nodes",
+        "apps/cabinet/src/lib"
+      ],
+      "estimate": {
+        "changedLines": 320
+      },
+      "//": "Форма политики сессии: включение (выкл. по умолчанию), длительность 30–600 минут, объём выборки, критерий из трёх, привязка мембраны; предупреждение «включение сессий даёт разрешение на удаление остатка буфера».",
+      "revisionAt": "2026-12-02T11:20:00+03:00",
+      "revisionOf": "cb8aa813880cd9927b61284793c4c9e49ead09d1262c63f5d9a8082688590e72"
+    },
+    {
+      "blockId": "r1a-session-folder",
+      "persona": "dynin",
+      "context": "dynin",
+      "zone": [
+        "packages/background-media/src/modules/recording-sessions/folder",
+        "packages/background-media/src/modules/collections"
+      ],
+      "estimate": {
+        "changedLines": 300
+      },
+      "//": "M4 К1, К2, К8: папка сессии system/recording-session с детерминированным id, фаза folder, строгий признак (строка сессии и kind/systemKey), связь с сессией.",
+      "revisionAt": "2026-12-02T11:20:00+03:00",
+      "revisionOf": "2a1d403f3044e62ac63cd8640a31ae968080459779174a677fc7ade267b52010"
+    },
+    {
+      "blockId": "r1b-session-ring-dry",
+      "persona": "dynin",
+      "context": "dynin",
+      "zone": [
+        "packages/background-media/src/modules/recording-sessions/ring"
+      ],
+      "estimate": {
+        "changedLines": 400
+      },
+      "//": "M4 К3–К6, К9: фаза ring, жертвы по closedAt, need только по пробам в буфере, пропуск папок с помеченными. Обязательные условия аудита — явными зубами с красным входом: предикат пометки в самом условии удаления (или Serializable), сверка count со снимком, серверный двойник isPinnedByHuman, отказ снятия строк → пауза «закрытие не удалось». Сухой ход: план и снимки пишутся, удаления нет.",
+      "revisionAt": "2026-12-02T11:20:00+03:00",
+      "revisionOf": "5c5b5dcc55c922a1a38cc3ea7db5e48e6cb08cc9a4c07452e0bd8a5d5e3d4527"
+    },
+    {
+      "blockId": "c1-client-session-cleanup",
+      "persona": "kuryokhin",
+      "context": "kuryokhin",
+      "zone": [
+        "apps/client/src/lib/device-overflow-hold",
+        "apps/client/src/lib/buffer-policy-bridge.ts",
+        "apps/client/src/lib/mediaLibraryHubBridge.ts",
+        "packages/services/media-library/src",
+        "apps/cabinet/src/components/sample-library"
+      ],
+      "estimate": {
+        "changedLines": 330
+      },
+      "//": "M3 П7 (прибор) и M4 К7: читатель sessionCleanup — seq > lastSeenSeq при удержании device_buffer_full → release(cleanup), lastSeenSeq в собственном ключе (стор эпизода стирает ключ при release); папка сессии видна в библиотеке с подписью, вынос проб. Не начинать до слияния s0 и m3 (источник значения sessionCleanup).",
+      "revisionAt": "2026-12-02T11:20:00+03:00",
+      "revisionOf": "20caa44750efcc3d86516e8548558e59b20b6d0e788f0e9bd94c1478cc9186a4"
+    }
+  ],
+  "ratification": {
+    "by": "owner",
+    "at": "2026-12-02T11:20:00+03:00",
+    "digest": "eaecc4d1ccbd11b51032f55007a8a353929d5c094bb34fe798181a0c287f345d"
+  }
+}
