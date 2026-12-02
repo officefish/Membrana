@@ -20,6 +20,7 @@
 
 | ID | Название | Размер | Промпт | GitHub |
 |----|----------|--------|--------|--------|
+| `recording-sessions` | Сессии записи прибора: политика, машина, папка и кольцо (эпик заседания device-recording-sessions) | L | [`EPIC_RECORDING_SESSIONS.md`](../meeting/device-recording-sessions/EPIC_RECORDING_SESSIONS.md) | [#2736](https://github.com/officefish/Membrana/issues/2736) |
 | `node-duty-ready-predicate` | Узел к дежурству: предикат готовности Firebat — сон/гибернация/автовход/служба (Г4) | S | [`NODE_DUTY_READY_PREDICATE_PROMPT.md`](../prompts/NODE_DUTY_READY_PREDICATE_PROMPT.md) | [#2049](https://github.com/officefish/Membrana/issues/2049) |
 | `session-digest-library-face` | Разбор сеанса лицом: витрина session-digest в библиотеке по образцу чарт-листа (Г2) | M | [`SESSION_DIGEST_LIBRARY_FACE_PROMPT.md`](../prompts/SESSION_DIGEST_LIBRARY_FACE_PROMPT.md) | [#2039](https://github.com/officefish/Membrana/issues/2039) |
 | `dedup-pairs-show-and-wait` | Чистка дублей в наборах: показать пары и ждать слова, не удалять по порогу (Г1) | M | [`DEDUP_PAIRS_SHOW_AND_WAIT_PROMPT.md`](../prompts/DEDUP_PAIRS_SHOW_AND_WAIT_PROMPT.md) | [#2109](https://github.com/officefish/Membrana/issues/2109) |

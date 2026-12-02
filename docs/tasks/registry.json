@@ -1,6 +1,29 @@
 {
   "tasks": [
     {
+      "id": "recording-sessions",
+      "title": "Сессии записи прибора: политика, машина, папка и кольцо (эпик заседания device-recording-sessions)",
+      "promptPath": "docs/meeting/device-recording-sessions/EPIC_RECORDING_SESSIONS.md",
+      "githubIssue": 2736,
+      "linearId": null,
+      "size": "L",
+      "status": "active",
+      "sprintKind": "membrana-local-sprint",
+      "createdAt": "2026-12-02",
+      "archivedAt": null,
+      "leadPersona": "vesnin",
+      "supportPersonas": [
+        "tarasov",
+        "dynin",
+        "ozhegov",
+        "rodchenko",
+        "kuryokhin"
+      ],
+      "notes": "",
+      "archiveNotes": null,
+      "githubIssueClosedAt": null
+    },
+    {
       "id": "archive-gc-journal-2588",
       "title": "Уборщик холодного архива с журналом заданий: доказать удаление по сроку (#2588)",
       "promptPath": "docs/local-sprint/archive-gc-journal-2588/OPEN.md",
