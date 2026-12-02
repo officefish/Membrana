@@ -20,6 +20,7 @@ import { FirebatNodeModule } from './modules/firebat-node';
 import { PluginResultsBridgeModule } from './modules/plugin-results-bridge/plugin-results-bridge.module';
 import { DeployPreflightModule } from './modules/deploy-preflight/deploy-preflight.module';
 import { DowngradeArchiveModule } from './modules/downgrade-archive/downgrade-archive.module';
+import { RecordingSessionLifecycleModule } from './modules/recording-sessions/lifecycle/recording-session-lifecycle.module';
 
 const testImports =
   process.env.NODE_ENV === 'test'
@@ -77,6 +78,7 @@ const testImports =
     DeployPreflightModule,
     FirebatNodeModule,
     DowngradeArchiveModule,
+    RecordingSessionLifecycleModule,
   ],
   controllers: [HealthController],
 })
