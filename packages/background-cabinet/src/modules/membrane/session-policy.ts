@@ -20,7 +20,9 @@ export const DEFAULT_SESSION_POLICY: SessionPolicy = Object.freeze(DEFAULTS);
 /** Закрытый список причин отказа записи (конвенция 12.08: `200 { ok:false, reason }`). */
 export type SessionPolicyDenyReason =
   | ('enabled_invalid' | 'duration_out_of_range' | 'selection_limit_out_of_range')
-  | ('unknown_criterion' | 'binding_invalid');
+  | ('unknown_criterion' | 'binding_invalid')
+  | 'binding_active' // правка политики прибора при стоящей привязке была бы молчаливым no-op
+  | 'node_not_paired';
 
 const inBounds = (value: unknown, { min, max }: { min: number; max: number }): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;

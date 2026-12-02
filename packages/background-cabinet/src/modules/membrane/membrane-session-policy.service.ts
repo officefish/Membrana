@@ -4,11 +4,18 @@
  * отказ сервера записей (в т.ч. `session_policy_invalid`) запись НЕ отменяет — наружу едет счёт
  * `{updated, failed}`, следующая запись или разноска довезёт. Каждая запись → разноска, без исключений.
  */
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 
 import { PrismaService } from '../../prisma/prisma.service';
 import { MembraneContextFanoutService, type MembraneContextFanoutResult } from '../pair/membrane-context-fanout.service';
-import { parseSessionPolicy, storedSessionPolicy, type SessionPolicy, type SessionPolicyDenyReason } from './session-policy';
+import {
+  deviceSessionPolicy,
+  explainDeviceSessionPolicy,
+  parseSessionPolicy,
+  storedSessionPolicy,
+  type SessionPolicy,
+  type SessionPolicyDenyReason,
+} from './session-policy';
 
 type Written = { ok: true; sessionPolicy: SessionPolicy; contextSync: MembraneContextFanoutResult };
 type Denied = { ok: false; reason: SessionPolicyDenyReason };
@@ -34,5 +41,44 @@ export class MembraneSessionPolicyService {
     await this.prisma.membraneSessionPolicy.upsert({ where: { membraneId }, create: { membraneId, ...data }, update: data, select: { id: true } });
     const contextSync = await this.contextFanout.syncAllNodes(membraneId);
     return { ok: true, sessionPolicy: parsed.policy, binding, contextSync };
+  }
+
+  /** Своя политика прибора и действующая — с указанием, чья строка действует (`subject`). */
+  async readNodePolicy(userId: string, nodeId: string) {
+    const { node, membrane } = await this.ownedNode(userId, nodeId);
+    const effective = explainDeviceSessionPolicy({ membrane, device: node.device });
+    return { nodeId: node.id, sessionPolicy: deviceSessionPolicy(node.device), effectiveSessionPolicy: effective.policy, subject: effective.subject };
+  }
+
+  /** Своя политика прибора → этот прибор. При стоящей привязке — отказ `binding_active`, как у буфера. */
+  async setNodePolicy(userId: string, nodeId: string, raw: unknown): Promise<(Written & { nodeId: string }) | Denied> {
+    const { node, membrane } = await this.ownedNode(userId, nodeId);
+    const parsed = parseSessionPolicy(raw);
+    if (!parsed.ok) return parsed;
+    if (membrane?.binding === true) return { ok: false, reason: 'binding_active' };
+    if (!node.device) return { ok: false, reason: 'node_not_paired' };
+
+    const { enabled, durationMinutes, selectionLimit, criterion } = parsed.policy;
+    await this.prisma.device.update({
+      where: { nodeId: node.id },
+      data: {
+        sessionPolicyEnabled: enabled,
+        sessionPolicyDurationMinutes: durationMinutes,
+        sessionPolicySelectionLimit: selectionLimit,
+        sessionPolicyCriterion: criterion,
+      },
+      select: { id: true },
+    });
+    const contextSync = await this.contextFanout.syncNode(node.membrane.id, node.id);
+    return { ok: true, nodeId: node.id, sessionPolicy: parsed.policy, contextSync };
+  }
+
+  /** Те же проверки владения, что у политики буфера (нет узла — 404, чужой — 403), и строка мембраны. */
+  private async ownedNode(userId: string, nodeId: string) {
+    const node = await this.prisma.node.findUnique({ where: { id: nodeId }, include: { membrane: true, device: true } });
+    if (!node) throw new NotFoundException('Node not found');
+    if (node.membrane.userId !== userId) throw new ForbiddenException('Node access denied');
+    const membrane = await this.prisma.membraneSessionPolicy.findUnique({ where: { membraneId: node.membrane.id } });
+    return { node, membrane };
   }
 }

@@ -3,7 +3,7 @@
  * `membrane-downgrade-policy.controller.ts`; мембрана — из сессии, не из тела. Конвенция 12.08:
  * доменный отказ — `200 { ok:false, reason }`, 4xx — транспорту (401 сессия, 403/404 узел).
  */
-import { Body, Controller, Get, Put, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Put, Req, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { SessionGuard, type AuthenticatedRequest } from '../../common/guards/session.guard';
@@ -29,5 +29,17 @@ export class MembraneSessionPolicyController {
   async setMembrane(@Req() req: AuthenticatedRequest, @Body() body: unknown) {
     const membrane = await this.membraneService.getOrCreateMembraneForUser(req.authUser!.id);
     return this.policy.setMembranePolicy(membrane.id, body);
+  }
+
+  @Get('nodes/:nodeId/session-policy')
+  @ApiOperation({ summary: 'Per-device session policy of a node and the effective one (binding ? membrane : device)' })
+  readNode(@Req() req: AuthenticatedRequest, @Param('nodeId') nodeId: string) {
+    return this.policy.readNodePolicy(req.authUser!.id, nodeId);
+  }
+
+  @Put('nodes/:nodeId/session-policy')
+  @ApiOperation({ summary: 'Set the per-device session policy (refused while the membrane binding is on); fans out to this device' })
+  setNode(@Req() req: AuthenticatedRequest, @Param('nodeId') nodeId: string, @Body() body: unknown) {
+    return this.policy.setNodePolicy(req.authUser!.id, nodeId, body);
   }
 }
