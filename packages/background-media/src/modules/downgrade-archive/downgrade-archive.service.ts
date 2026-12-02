@@ -40,14 +40,13 @@ import { DevicesService } from '../devices/devices.service';
 
 import { DOWNGRADE_CRITERIA, type DowngradeArchiveRefusalReason } from './downgrade-archive.vocabulary';
 import { DowngradeArchiveStore, type ArchiveBatchView } from './downgrade-archive.store';
+import { buildRankedOrder, measuredSetOf, rankByRounds } from './ranked-order';
 
 // ESM-пакеты из CJS-сервера — только динамическим импортом (тот же приём, что у first-wave).
 const loadHandlers = () => import('@membrana/plugin-handlers');
 const loadCore = () => import('@membrana/media-library-service');
 type Handlers = Awaited<ReturnType<typeof loadHandlers>>;
 
-/** Объём одного раунда сборки порядка — наибольший из закрытого списка витрины. */
-const ORDER_ROUND = 200;
 /** Версия формы хеша: смена состава полей — смена версии, иначе старые отпечатки лгали бы. */
 const PLAN_DIGEST_VERSION = 1;
 
@@ -83,6 +82,10 @@ export interface DowngradePreview {
    * Измерены, но места в очереди режима не получили (#2629): раунды chart-list их не упорядочили,
    * `modeOrderOf` поставил их в хвост по адресу. Отбор их не теряет — они остаются после
    * упорядоченных, пока хватает байт; число нужно человеку, чтобы видеть, что решала не мера.
+   *
+   * КОНТРАКТ (поле читает кабинет): `unranked` = число проб, которые ИЗМЕРЕНЫ, но раунды отбора их
+   * не упорядочили (в плане они стоят хвостом); пробы, пропущенные замером, сюда НЕ входят — они в
+   * `unmeasured`. Питается из `OrderResult.roundsUnordered`, не из `measureSkipped`.
    */
   readonly unranked: number;
   readonly failedTail: { readonly sampleIds: readonly string[]; readonly bytes: number };
@@ -162,18 +165,9 @@ export function modeOrder(
   candidates: readonly ChartListCandidate[],
   criterion: ChartListCriterion,
 ): { readonly ranks: ReadonlyMap<string, number>; readonly unranked: number } {
-  const ranks = new Map<string, number>();
-  let remaining = [...candidates].sort((a, b) => (a.sampleId < b.sampleId ? -1 : a.sampleId > b.sampleId ? 1 : 0));
-  while (remaining.length > 0) {
-    const selection = handlers.selectChartList(remaining, criterion, ORDER_ROUND);
-    if (selection.refusal || selection.picks.length === 0) break;
-    for (const pick of selection.picks) ranks.set(pick.sampleId, ranks.size);
-    const taken = new Set(selection.picks.map((p) => p.sampleId));
-    remaining = remaining.filter((c) => !taken.has(c.sampleId));
-  }
-  // Остаток возможен только при отказе ядра; порядок — стабильный, по адресу, в хвосте.
-  for (const c of remaining) ranks.set(c.sampleId, ranks.size);
-  return { ranks, unranked: remaining.length };
+  // Раунды живут в общем ядре `ranked-order.ts` (#2736 m2a); здесь — прежнее имя и прежняя форма.
+  const { ranks, tail } = rankByRounds(handlers, candidates, criterion);
+  return { ranks, unranked: tail };
 }
 
 /** Строка базы → проба ядра библиотеки, чтобы «хранить» судил тот же предикат, что у уборки. */
@@ -233,31 +227,26 @@ export class DowngradeArchiveService {
     const activeBufferBytes = rows.reduce((s, r) => s + r.sizeBytes, 0);
 
     const started = Date.now();
-    let measured: readonly MeasuredCandidate[] = [];
-    if (rows.length > 0) {
-      const outcome = await handlers.measureSampleSet({ reader: this.readerOf(handlers) }, deviceId, BUFFER_COLLECTION_ID, rows.map((r) => r.id));
-      // Отказ измерителя — отказ предпросмотра, а не «весь буфер неизмерим»: план по новизне вместо
-      // меры человек не заказывал, и подтверждать его вслепую нельзя (#2587, прод 07.10).
-      if (outcome.refusal) {
-        return refuse(MEASURE_REFUSAL_TO_DOOR[outcome.refusal.reason], `измеритель: ${outcome.refusal.detail}`);
-      }
-      measured = outcome.candidates;
-    }
+    // Пустой буфер измерителю не подаётся: это пустой план, а не отказ `empty-set`.
+    const outcome = rows.length > 0
+      ? await handlers.measureSampleSet({ reader: this.readerOf(handlers) }, deviceId, BUFFER_COLLECTION_ID, rows.map((r) => r.id))
+      : null;
     const measuredMs = Date.now() - started;
 
-    const atOf = new Map(rows.map((r) => [r.id, r.createdAt.getTime()] as const));
-    const asChartList: ChartListCandidate[] = measured.map((m) => ({
-      entryId: m.sampleId,
-      sampleId: m.sampleId,
-      at: atOf.get(m.sampleId) ?? 0,
-      deltaDb: m.deltaDb,
-      peakDb: m.peakDb,
-      flatness: m.flatness,
-      structure: m.structure,
-      durationSec: m.durationSec,
-      features: m.features,
-    }));
-    const { ranks, unranked } = modeOrder(handlers, asChartList, criterion);
+    // Порядок режима — общее ядро `ranked-order.ts` (#2736 m2a): тем же замером и порядком
+    // ранжирует закрытие сессии. Двери остаётся перевести отказ замера в свою причину.
+    const order = buildRankedOrder(
+      measuredSetOf(rows.map((r) => ({ sampleId: r.id, createdAt: r.createdAt.getTime() })), outcome),
+      criterion,
+      handlers,
+    );
+    // Отказ измерителя — отказ предпросмотра, а не «весь буфер неизмерим»: план по новизне вместо
+    // меры человек не заказывал, и подтверждать его вслепую нельзя (#2587, прод 07.10).
+    if (order.kind === 'measure-refused') {
+      return refuse(MEASURE_REFUSAL_TO_DOOR[order.reason], `измеритель: ${order.detail}`);
+    }
+    const measured: readonly MeasuredCandidate[] = outcome?.candidates ?? [];
+    const { ranks, roundsUnordered: unranked } = order;
 
     const keepCandidates: KeepCandidate[] = rows.map((r) => ({
       sampleId: r.id,

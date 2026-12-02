@@ -98,6 +98,7 @@ export class DowngradePreviewResponseDto {
   @ApiProperty({ description: 'Проб, которые режим не измерил (тишина, ниже порога, не декодируются) — без ранга, после ранжированных, пока хватает байт (#2627)' })
   unmeasured!: number;
 
+  // Контракт: только ИЗМЕРЕННЫЕ и не упорядоченные раундами (`OrderResult.roundsUnordered`); пропущенные замером — в `unmeasured`.
   @ApiProperty({ description: 'Измерены, но раунды режима не дали им места в очереди — стоят в хвосте по адресу, остаются, пока хватает байт (#2629)' })
   unranked!: number;
 
