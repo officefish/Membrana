@@ -8,6 +8,7 @@ import { Logger } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { resetSmartCleanupGateWarningsForTests } from '../membrane/buffer-policy-gate-warn';
+import { MediaContextRefusedError } from './media-bridge.service';
 import { MembraneContextFanoutService } from './membrane-context-fanout.service';
 
 afterEach(() => {
@@ -25,7 +26,7 @@ const TARIFF = {
 
 type DeviceRow = { mediaDeviceId: string; nodeId: string; bufferPolicy?: unknown; bufferPolicyParams?: unknown };
 
-function make(over: { membrane?: unknown; setting?: unknown; devices?: DeviceRow[] } = {}) {
+function make(over: { membrane?: unknown; setting?: unknown; session?: unknown; devices?: DeviceRow[] } = {}) {
   const devices = over.devices ?? [
     { mediaDeviceId: 'md-1', nodeId: 'n-1' },
     { mediaDeviceId: 'md-2', nodeId: 'n-2' },
@@ -37,7 +38,10 @@ function make(over: { membrane?: unknown; setting?: unknown; devices?: DeviceRow
       ),
     },
     membraneBufferPolicy: { findUnique: vi.fn(async () => over.setting ?? null) },
+    // Писатели — только шпионы: разноска обязана НЕ трогать хранимую политику (p1 #2736).
+    membraneSessionPolicy: { findUnique: vi.fn(async () => over.session ?? null), upsert: vi.fn(), update: vi.fn() },
     device: {
+      update: vi.fn(),
       findMany: vi.fn(async (args?: { where?: { nodeId?: string } }) =>
         args?.where?.nodeId ? devices.filter((d) => d.nodeId === args.where!.nodeId) : devices,
       ),
@@ -191,6 +195,8 @@ describe('разноска контекста мембраны', () => {
       bufferPolicy: { mode: 'stop', params: null },
       // ADR-0033 Р1: признак возобновления едет тем же контекстом; строка без поля → ВЫКЛ.
       scenarioAutoResume: false,
+      // p1 #2736: политика сессии едет ВСЕГДА; строка без полей и без строки мембраны → умолчания.
+      sessionPolicy: { enabled: false, durationMinutes: 240, selectionLimit: 200, criterion: 'loudness-over-floor' },
     });
   });
 
@@ -222,5 +228,40 @@ describe('разноска контекста мембраны', () => {
     expect(prisma.device.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { node: { membraneId: 'm-1' } } }),
     );
+  });
+});
+
+describe('разноска политики сессии (p1 #2736) — действующая, одним вложенным объектом', () => {
+  const OWN = { sessionPolicyEnabled: true, sessionPolicyDurationMinutes: 90, sessionPolicySelectionLimit: 50, sessionPolicyCriterion: 'drone-likeness' };
+  const SHARED = { membraneId: 'm-1', enabled: true, durationMinutes: 600, selectionLimit: 10000, criterion: 'spectral-variety' };
+  const devices = [{ mediaDeviceId: 'md-1', nodeId: 'n-1', ...OWN }, { mediaDeviceId: 'md-2', nodeId: 'n-2' }];
+  const sent = (bridge: { syncMembraneContext: ReturnType<typeof vi.fn> }, id: string) =>
+    (bridge.syncMembraneContext.mock.calls.find((c) => c[0] === id)?.[1] as { sessionPolicy?: object }).sessionPolicy;
+
+  it('привязка снята → каждому своя (и при enabled=false); ровно четыре имени, без префикса и без binding', async () => {
+    const { svc, bridge } = make({ session: { ...SHARED, binding: false }, devices });
+    await svc.syncAllNodes('m-1');
+    expect(sent(bridge, 'md-1')).toEqual({ enabled: true, durationMinutes: 90, selectionLimit: 50, criterion: 'drone-likeness' });
+    expect(sent(bridge, 'md-2')).toEqual({ enabled: false, durationMinutes: 240, selectionLimit: 200, criterion: 'loudness-over-floor' });
+    expect(Object.keys(sent(bridge, 'md-2')!).sort()).toEqual(['criterion', 'durationMinutes', 'enabled', 'selectionLimit']);
+  });
+
+  it('привязка стоит → всем приборам политика мембраны; binding в контекст не едет', async () => {
+    const { svc, bridge } = make({ session: { ...SHARED, binding: true }, devices });
+    await svc.syncAllNodes('m-1');
+    for (const id of ['md-1', 'md-2']) {
+      expect(sent(bridge, id)).toEqual({ enabled: true, durationMinutes: 600, selectionLimit: 10000, criterion: 'spectral-variety' });
+    }
+    expect(JSON.stringify(bridge.syncMembraneContext.mock.calls)).not.toContain('binding');
+  });
+
+  it('отказ session_policy_invalid → «не доехало» и причина в журнале; хранимую политику разноска не трогает', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const { svc, bridge, prisma } = make({ session: { ...SHARED, binding: true }, devices });
+    bridge.syncMembraneContext.mockRejectedValue(new MediaContextRefusedError('session_policy_invalid'));
+    await expect(svc.syncAllNodes('m-1')).resolves.toEqual({ updated: 0, failed: 2 });
+    expect(warn.mock.calls.filter((c) => String(c[0]).includes('session_policy_invalid'))).toHaveLength(2);
+    const { upsert, update } = prisma.membraneSessionPolicy;
+    for (const write of [upsert, update, prisma.device.update]) expect(write).not.toHaveBeenCalled();
   });
 });

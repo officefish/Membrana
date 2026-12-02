@@ -32,6 +32,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { explainDevicePolicy, membranePolicyScope, type MembranePolicySetting } from '../membrane/buffer-policy';
 import { warnIfSmartCleanupGated } from '../membrane/buffer-policy-gate-warn';
+import { explainDeviceSessionPolicy, type DeviceSessionPolicyRow, type MembraneSessionPolicyRow } from '../membrane/session-policy';
 import { MediaBridgeService, type MediaMembraneContext } from './media-bridge.service';
 
 /** Счёт разноски. Наружу уезжает ровно это. */
@@ -55,10 +56,20 @@ interface MembraneForContext {
   readonly bufferPolicy?: unknown;
   readonly bufferPolicyParams?: unknown;
   readonly bufferPolicyBinding?: boolean;
+  // p1 #2736: строка `MembraneSessionPolicy` (`null` — её нет, привязка снята). `undefined` — звонящий её НЕ читал:
+  // политика сессии в контекст не кладётся, сервер записей оставляет свою копию — не политика прибора в обход привязки.
+  readonly sessionPolicy?: MembraneSessionPolicyRow | null;
 }
 
+const SESSION_POLICY_COLUMNS = {
+  sessionPolicyEnabled: true,
+  sessionPolicyDurationMinutes: true,
+  sessionPolicySelectionLimit: true,
+  sessionPolicyCriterion: true,
+} as const satisfies Record<keyof DeviceSessionPolicyRow, true>;
+
 /** Строка прибора в объёме, нужном для контекста: адрес в media + собственная политика. */
-interface DeviceForContext {
+interface DeviceForContext extends DeviceSessionPolicyRow {
   readonly mediaDeviceId: string;
   readonly nodeId: string;
   readonly bufferPolicy?: unknown;
@@ -79,6 +90,7 @@ export function membraneContextForDevice(
   membrane: MembraneForContext,
   device:
     | (Pick<DeviceForContext, 'bufferPolicy' | 'bufferPolicyParams'> &
+        DeviceSessionPolicyRow &
         Partial<Pick<DeviceForContext, 'mediaDeviceId' | 'nodeId' | 'scenarioAutoResume'>>)
     | null,
 ): MediaMembraneContext {
@@ -105,6 +117,10 @@ export function membraneContextForDevice(
     bufferPolicy: explained.policy,
     // ADR-0033 Р1: новый прибор (device = null) и всё, кроме явного true, — ВЫКЛ.
     scenarioAutoResume: device?.scenarioAutoResume === true,
+    // p1 #2736: действующая политика сессии — ровно четыре поля, без `binding`; едет и при enabled=false.
+    ...(membrane.sessionPolicy === undefined
+      ? {}
+      : { sessionPolicy: explainDeviceSessionPolicy({ membrane: membrane.sessionPolicy, device }).policy }),
   };
 }
 
@@ -139,11 +155,13 @@ export class MembraneContextFanoutService {
   private async sync(membraneId: string, onlyNodeId: string | null): Promise<MembraneContextFanoutResult> {
     // Политика мембраны — отдельной строкой (`MembraneBufferPolicy`, см. schema); её отсутствие
     // законно и читается как stop со снятой привязкой.
-    const [membraneRow, setting] = await Promise.all([
+    // Политика сессии мембраны (p1 #2736) — так же отдельной строкой; нет строки — привязка снята.
+    const [membraneRow, setting, sessionPolicy] = await Promise.all([
       this.prisma.membrane.findUnique({ where: { id: membraneId }, include: { tariff: true } }),
       this.prisma.membraneBufferPolicy.findUnique({ where: { membraneId } }) as Promise<MembranePolicySetting | null>,
+      this.prisma.membraneSessionPolicy.findUnique({ where: { membraneId } }),
     ]);
-    const membrane = membraneRow ? { ...membraneRow, ...membranePolicyScope(setting) } : null;
+    const membrane = membraneRow ? { ...membraneRow, ...membranePolicyScope(setting), sessionPolicy } : null;
     if (!membrane) {
       // Мембраны нет — разносить нечего и некуда. Не ошибка разноски: субъект исчез.
       this.logger.warn(`разноска контекста пропущена — мембрана ${membraneId} не найдена`);
@@ -158,7 +176,7 @@ export class MembraneContextFanoutService {
         node: { membraneId: membrane.id },
         ...(onlyNodeId ? { nodeId: onlyNodeId } : {}),
       },
-      select: { mediaDeviceId: true, nodeId: true, bufferPolicy: true, bufferPolicyParams: true, scenarioAutoResume: true },
+      select: { mediaDeviceId: true, nodeId: true, bufferPolicy: true, bufferPolicyParams: true, scenarioAutoResume: true, ...SESSION_POLICY_COLUMNS },
     });
     if (devices.length === 0) return { updated: 0, failed: 0 };
 

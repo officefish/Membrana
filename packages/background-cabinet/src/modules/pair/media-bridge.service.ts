@@ -5,6 +5,7 @@ import { Inject } from '@nestjs/common';
 import type { AppConfig } from '../../config/env.schema';
 import { APP_CONFIG } from '../../config/config.tokens';
 import type { BufferPolicy } from '../membrane/buffer-policy';
+import type { SessionPolicy } from '../membrane/session-policy';
 import { headersForBody } from './request-headers';
 
 export interface MediaMembraneContext {
@@ -22,6 +23,8 @@ export interface MediaMembraneContext {
   bufferPolicy?: BufferPolicy;
   /** ADR-0033 Р1: возобновлять сценарий доски при старте Студии — признак прибора, тем же контекстом. */
   scenarioAutoResume?: boolean;
+  /** p1 #2736: действующая политика сессии прибора — одним вложенным объектом, без `binding`. */
+  sessionPolicy?: SessionPolicy;
 }
 
 /**
