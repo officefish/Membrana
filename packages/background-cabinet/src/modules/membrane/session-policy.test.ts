@@ -1,0 +1,115 @@
+/** Зубы политики сессии в кабинете (p1 #2736, вердикт M1): правило привязки, границы, запись → разноска, текст миграции. */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+import { describe, expect, it, vi } from 'vitest';
+
+import { MembraneSessionPolicyService } from './membrane-session-policy.service';
+import { DEFAULT_SESSION_POLICY, explainDeviceSessionPolicy, parseSessionPolicy } from './session-policy';
+
+const OWN = { sessionPolicyEnabled: true, sessionPolicyDurationMinutes: 90, sessionPolicySelectionLimit: 50, sessionPolicyCriterion: 'drone-likeness' };
+const OWN_POLICY = { enabled: true, durationMinutes: 90, selectionLimit: 50, criterion: 'drone-likeness' };
+const SHARED = { enabled: true, durationMinutes: 600, selectionLimit: 10000, criterion: 'spectral-variety' };
+const BODY = { enabled: true, durationMinutes: 120, selectionLimit: 300, criterion: 'spectral-variety' };
+
+describe('правило: действующая = привязка ? мембрана : прибор', () => {
+  it('привязка стоит → значения мембраны, subject=membrane; строка прибора не тронута', () => {
+    const device = { ...OWN };
+    expect(explainDeviceSessionPolicy({ membrane: { ...SHARED, binding: true }, device })).toEqual({ policy: SHARED, subject: 'membrane' });
+    expect(device).toEqual(OWN);
+  });
+
+  it('привязка снята или строки мембраны нет → значения прибора как есть (возврат после снятия)', () => {
+    expect(explainDeviceSessionPolicy({ membrane: { ...SHARED, binding: false }, device: OWN })).toEqual({ policy: OWN_POLICY, subject: 'device' });
+    expect(explainDeviceSessionPolicy({ membrane: null, device: OWN })).toEqual({ policy: OWN_POLICY, subject: 'device' });
+  });
+
+  it('нет строки мембраны и прибор без своих значений → умолчания: выкл., 240, 200, loudness-over-floor', () => {
+    const expected = { policy: { enabled: false, durationMinutes: 240, selectionLimit: 200, criterion: 'loudness-over-floor' }, subject: 'device' };
+    expect(explainDeviceSessionPolicy({ membrane: null, device: {} })).toEqual(expected);
+    expect(explainDeviceSessionPolicy({ membrane: undefined, device: null })).toEqual(expected);
+    expect(DEFAULT_SESSION_POLICY).toEqual(expected.policy);
+  });
+});
+
+describe('гейт записи: границы и закрытый список', () => {
+  it.each([
+    [{ durationMinutes: 29 }, 'duration_out_of_range'],
+    [{ durationMinutes: 601 }, 'duration_out_of_range'],
+    [{ durationMinutes: 60.5 }, 'duration_out_of_range'],
+    [{ selectionLimit: 0 }, 'selection_limit_out_of_range'],
+    [{ selectionLimit: 10001 }, 'selection_limit_out_of_range'],
+    [{ criterion: 'loudest' }, 'unknown_criterion'],
+    [{ enabled: 'true' }, 'enabled_invalid'],
+  ])('%j → отказ %s', (patch, reason) => {
+    expect(parseSessionPolicy({ ...BODY, ...patch })).toEqual({ ok: false, reason });
+  });
+
+  it('края 30/600 и 1/10000 приняты; пустое тело — отказ', () => {
+    for (const patch of [{ durationMinutes: 30 }, { durationMinutes: 600 }, { selectionLimit: 1 }, { selectionLimit: 10000 }]) {
+      expect(parseSessionPolicy({ ...BODY, ...patch })).toEqual({ ok: true, policy: { ...BODY, ...patch } });
+    }
+    expect(parseSessionPolicy(null).ok).toBe(false);
+  });
+});
+
+function make(over: { session?: Record<string, unknown>; sync?: { updated: number; failed: number } } = {}) {
+  const store = { session: over.session ?? null };
+  const prisma = {
+    membraneSessionPolicy: {
+      findUnique: vi.fn(async () => store.session),
+      upsert: vi.fn(async ({ create }: { create: Record<string, unknown> }) => (store.session = create)),
+    },
+    device: { update: vi.fn() },
+  };
+  const fanout = { syncAllNodes: vi.fn(async () => over.sync ?? { updated: 1, failed: 0 }) };
+  return { service: new MembraneSessionPolicyService(prisma as never, fanout as never), prisma, fanout, store };
+}
+
+describe('служба политики сессии: запись → разноска', () => {
+  it('мембрана: запись с привязкой → upsert и разноска на ВСЕ приборы; строки приборов не перезаписаны', async () => {
+    const { service, prisma, fanout } = make();
+    expect(await service.readMembranePolicy('m-1')).toEqual({ sessionPolicy: DEFAULT_SESSION_POLICY, binding: false, isDefault: true });
+    const written = { sessionPolicy: BODY, binding: true };
+    expect(await service.setMembranePolicy('m-1', { ...BODY, binding: true })).toEqual({ ok: true, ...written, contextSync: { updated: 1, failed: 0 } });
+    expect(fanout.syncAllNodes).toHaveBeenCalledWith('m-1');
+    expect(await service.readMembranePolicy('m-1')).toEqual({ ...written, isDefault: false });
+    expect(prisma.device.update).not.toHaveBeenCalled();
+  });
+
+  it('мембрана: негодное тело или binding не булево → отказ, ни записи, ни разноски', async () => {
+    for (const body of [{ ...BODY, durationMinutes: 601, binding: true }, { ...BODY }, { ...BODY, binding: 'yes' }]) {
+      const { service, prisma, fanout } = make();
+      expect((await service.setMembranePolicy('m-1', body)).ok).toBe(false);
+      expect(prisma.membraneSessionPolicy.upsert).not.toHaveBeenCalled();
+      expect(fanout.syncAllNodes).not.toHaveBeenCalled();
+    }
+  });
+
+  it('отказ сервера записей (session_policy_invalid → failed) запись НЕ отменяет: ok и хранимое = записанное', async () => {
+    const { service, prisma, store } = make({ sync: { updated: 0, failed: 1 } });
+    expect(await service.setMembranePolicy('m-1', { ...BODY, binding: true })).toMatchObject({ ok: true, contextSync: { updated: 0, failed: 1 } });
+    expect(store.session).toEqual({ membraneId: 'm-1', ...BODY, binding: true });
+    expect(prisma.membraneSessionPolicy.upsert).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('миграция и схема — текстом', () => {
+  const root = resolve(__dirname, '../../../prisma');
+  const sql = readFileSync(resolve(root, 'migrations/20261202120000_session_policy/migration.sql'), 'utf8');
+  const schema = readFileSync(resolve(root, 'schema.prisma'), 'utf8');
+  const statements = sql.split('\n').filter((line) => !line.trimStart().startsWith('--')).join('\n');
+
+  it('первый оператор — lock_timeout; уникальный индекс на membraneId; backfill строк нет', () => {
+    expect(statements.trimStart().startsWith("SET lock_timeout = '5s';")).toBe(true);
+    expect(statements).toContain('CREATE UNIQUE INDEX "MembraneSessionPolicy_membraneId_key" ON "MembraneSessionPolicy"("membraneId")');
+    expect(statements).not.toMatch(/INSERT INTO/);
+  });
+
+  it('умолчание критерия в схеме = в миграции = в домене (прибор и мембрана)', () => {
+    const inSchema = [...schema.matchAll(/(?:sessionPolicyCriterion|criterion)\s+String\s+@default\("([^"]+)"\)/g)].map((m) => m[1]);
+    const inSql = [...statements.matchAll(/"(?:sessionPolicyCriterion|criterion)" TEXT NOT NULL DEFAULT '([^']+)'/g)].map((m) => m[1]);
+    expect(inSchema).toEqual([DEFAULT_SESSION_POLICY.criterion, DEFAULT_SESSION_POLICY.criterion]);
+    expect(inSql).toEqual(inSchema);
+  });
+});
