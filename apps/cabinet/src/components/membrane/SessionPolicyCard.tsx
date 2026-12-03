@@ -3,7 +3,7 @@
  * здесь рендер и вызовы. `SessionPolicyEditor` — общий носитель четырёх полей (мембрана и прибор):
  * включение выкл → вкл показывает предупреждение и до «Понимаю, включить» ничего не отправляет.
  */
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import {
   fetchMembraneSessionPolicy,
@@ -56,9 +56,9 @@ export function SessionPolicyEditor({
 
   const save = async (confirmed: boolean) => {
     if (busy || (mustConfirm && !confirmed)) return;
+    setDone(null); // новая попытка начинается с чистого статуса — «сохранено» не переживает отказ
     const policy = toPolicy(draft);
     setErrors(validateDraft(draft));
-    setDone(null);
     if (!policy) return;
     setBusy(true);
     try {
@@ -167,8 +167,9 @@ export function SessionPolicyEditor({
           </label>
         ) : null}
         {mustConfirm ? (
-          <div id={id('warning')} className="alert alert-warning block text-sm" role="note" aria-live="polite">
-            <ul className="list-disc space-y-1 pl-5">
+          <div id={id('warning')} className="alert alert-warning block text-sm" role="note">
+            {/* объявляется только список фактов: кнопка в живой области не сидит */}
+            <ul className="list-disc space-y-1 pl-5" aria-live="polite">
               {ENABLE_WARNING.map((fact) => (
                 <li key={fact}>{fact}</li>
               ))}
@@ -189,7 +190,12 @@ export function SessionPolicyEditor({
           </p>
         ) : null}
         <div>
-          <button type="submit" className="btn btn-primary btn-sm" disabled={mustConfirm || !isDirty(draft, saved)}>
+          <button
+            type="submit"
+            className="btn btn-primary btn-sm"
+            disabled={mustConfirm || !isDirty(draft, saved)}
+            aria-describedby={mustConfirm ? id('warning') : undefined}
+          >
             {busy ? <span className="loading loading-spinner loading-xs" /> : 'Сохранить'}
           </button>
         </div>
@@ -208,17 +214,25 @@ export function SessionPolicyCard({
   const [view, setView] = useState<MembraneSessionPolicyRead | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  /** Номер чтения: ответ пишется в состояние, только если после него не началось новое и карточка жива. */
+  const readSeq = useRef(0);
+
   const load = useCallback(async () => {
+    const seq = ++readSeq.current;
     setError(null);
     try {
-      setView(await reader());
+      const next = await reader();
+      if (seq === readSeq.current) setView(next);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Политика сессий недоступна');
+      if (seq === readSeq.current) setError(e instanceof Error ? e.message : 'Политика сессий недоступна');
     }
   }, [reader]);
 
   useEffect(() => {
     void load();
+    return () => {
+      readSeq.current += 1;
+    };
   }, [load]);
 
   return (

@@ -4,7 +4,7 @@
  *
  * @vitest-environment jsdom
  */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { MembraneSessionPolicyRead, SetSessionPolicyOutcome } from '@/api/membrane';
@@ -42,7 +42,10 @@ describe('SessionPolicyCard', () => {
     for (const fact of ENABLE_WARNING) expect(screen.getByRole('note').textContent).toContain(fact);
     expect(document.activeElement).toBe(document.body);
     submit();
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Сохранить' }).disabled).toBe(true);
+    const saveButton = screen.getByRole<HTMLButtonElement>('button', { name: 'Сохранить' });
+    expect([saveButton.disabled, saveButton.getAttribute('aria-describedby')]).toEqual([true, screen.getByRole('note').id]);
+    expect(screen.getByRole('button', { name: 'Понимаю, включить' }).closest('[aria-live]')).toBeNull();
+    expect(screen.getByRole('note').querySelector('ul')?.getAttribute('aria-live')).toBe('polite');
     expect(writer).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Понимаю, включить' }));
     expect((await screen.findByRole('status')).textContent).toContain('сохранена');
@@ -88,6 +91,34 @@ describe('SessionPolicyCard', () => {
     fireEvent.change(second.count, { target: { value: '5' } });
     submit();
     expect((await screen.findByRole('alert')).textContent).toContain('from_the_future');
+  });
+
+  it('«сохранено» гаснет, когда новая попытка началась и получила отказ', async () => {
+    const { writer, count } = await mount(read({ sessionPolicy: { ...POLICY, enabled: true } }));
+    fireEvent.change(count, { target: { value: '5' } });
+    submit();
+    expect(await screen.findByRole('status')).toBeTruthy();
+    writer.mockResolvedValueOnce({ ok: false, reason: 'from_the_future' });
+    submit();
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('устаревшее чтение не пишет в состояние: ни после нового чтения, ни после ухода карточки', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let resolveOld!: (view: MembraneSessionPolicyRead) => void;
+    const oldReader = () => new Promise<MembraneSessionPolicyRead>((resolve) => (resolveOld = resolve));
+    const { rerender, unmount } = render(<SessionPolicyCard reader={oldReader} writer={vi.fn()} />);
+    const releaseOld = resolveOld;
+    rerender(<SessionPolicyCard reader={async () => read()} writer={vi.fn()} />);
+    await screen.findByRole('switch');
+    await act(async () => releaseOld(read({ sessionPolicy: { ...POLICY, durationMinutes: 99 }, isDefault: true })));
+    expect(screen.queryByText(/показаны значения по умолчанию/)).toBeNull();
+    rerender(<SessionPolicyCard reader={oldReader} writer={vi.fn()} />);
+    unmount();
+    await act(async () => resolveOld(read()));
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
   });
 
   it('ошибка чтения — алерт с «Повторить»; повтор читает заново', async () => {
