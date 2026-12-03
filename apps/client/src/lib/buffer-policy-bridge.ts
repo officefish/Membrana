@@ -28,7 +28,36 @@ const NO_SOURCE: BufferPolicySourceFn = () =>
   Promise.reject(new Error('buffer-policy: источник /quota не привязан — серверного бэкенда нет'));
 
 let source: BufferPolicySourceFn = NO_SOURCE;
-let reader: BufferPolicyReader = createBufferPolicyReader(() => source());
+
+/**
+ * Вторые потребители того же сырого тела `/quota` (блок c1: читатель `sessionCleanup` носителя
+ * удержания). Запроса в сеть они не добавляют: тело читается один раз за цикл, читателю
+ * политики отдаётся оно же. Зовутся ДО разбора политики и публикации квоты — страж того же
+ * цикла судит уже после них. Упавшее чтение потребителям не сообщается.
+ */
+const quotaRawListeners = new Set<(body: unknown) => void>();
+
+async function readSourceOnce(): Promise<unknown> {
+  const body = await source();
+  for (const listener of quotaRawListeners) {
+    try {
+      listener(body);
+    } catch (err) {
+      console.error('[buffer-policy-bridge] quota raw listener failed', err);
+    }
+  }
+  return body;
+}
+
+let reader: BufferPolicyReader = createBufferPolicyReader(readSourceOnce);
+
+/** Подписка на сырое тело `/quota` каждого успешного чтения моста. */
+export function subscribeQuotaRawBody(listener: (body: unknown) => void): () => void {
+  quotaRawListeners.add(listener);
+  return () => {
+    quotaRawListeners.delete(listener);
+  };
+}
 
 /** Привязать читателя к бэкенду библиотеки; не-серверный бэкенд = источника нет (→ `stop`). */
 export function bindBufferPolicySourceToBackend(backend: IStorageBackend): void {
@@ -64,5 +93,5 @@ export function setBufferPolicySourceForTests(next: BufferPolicySourceFn): Promi
 /** Тесты: сбросить читателя в состояние «ни одного чтения» и отвязать источник. */
 export function resetBufferPolicyBridgeForTests(): void {
   source = NO_SOURCE;
-  reader = createBufferPolicyReader(() => source());
+  reader = createBufferPolicyReader(readSourceOnce);
 }

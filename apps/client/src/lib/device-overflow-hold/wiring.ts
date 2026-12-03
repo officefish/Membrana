@@ -1,14 +1,29 @@
 import { ServerStorageBackend, type SampleRefusal } from '@membrana/media-library-service';
 import { isBufferOverflowRefusal } from '@membrana/plugin-contracts';
 
+import { subscribeQuotaRawBody } from '@/lib/buffer-policy-bridge';
 import { subscribeMediaLibraryBufferCleared } from '@/lib/mediaLibraryHub';
+import { useNodeConnectionStore } from '@/stores/nodeConnectionStore';
 
 import { getDeviceOverflowHold } from './deviceOverflowHold';
-import { startOverflowHoldOwnerBridge } from './ownerBridge';
+import { resolveOverflowHoldOwner, startOverflowHoldOwnerBridge } from './ownerBridge';
+import {
+  createLocalStorageSessionCleanupSeqStore,
+  createSessionCleanupReader,
+  type SessionCleanupSeqStore,
+} from './sessionCleanupSignal';
 import type { DeviceOverflowHold, OverflowRefusalSnapshot } from './types';
 
 let installedFor: DeviceOverflowHold | null = null;
 let uninstall: (() => void) | null = null;
+
+/** Привязка → метка владельца номера очистки; `null` — владелец неизвестен, читатель молчит. */
+function currentCleanupSeqOwner(): string | null {
+  const { hydrated, mode, pairing } = useNodeConnectionStore.getState();
+  const owner = resolveOverflowHoldOwner(hydrated, mode, pairing);
+  if (owner === null) return null;
+  return owner.kind === 'autonomous' ? 'autonomous' : `${owner.membraneId}:${owner.deviceId}`;
+}
 
 /**
  * Сырой доменный отказ транспорта → снимок для носителя. Судит ИМПОРТИРОВАННЫЙ предикат словаря A
@@ -34,12 +49,15 @@ export function toOverflowRefusalSnapshot(refusal: SampleRefusal): OverflowRefus
  *  - доменный отказ сервера на POST пробы → `activateFromServer` (через словарь A);
  *  - шлюз отправки: при удержании `putSample` не делает fetch — 0 POST, 0 ретраев;
  *  - очистка буфера (`mediaLibrary.bufferCleared`) → `release('cleanup')`.
+ *  - признак сервера «очистка сессии завершена» (`sessionCleanup` в сыром `/quota`, c1) →
+ *    `release('cleanup')` по росту номера; тело приносит мост политики, своего запроса нет.
  *  - привязка прибора (мембрана + прибор) → `reconcileOwner` через мост владельца (#2463):
  *    эпизод чужой мембраны не показывается и запись не держит.
  * Идемпотентна: плагин, доска и мост состояния зовут её каждый — ставится один раз.
  */
 export function installDeviceOverflowHoldWiring(
   hold: DeviceOverflowHold = getDeviceOverflowHold(),
+  cleanupSeqStore: SessionCleanupSeqStore = createLocalStorageSessionCleanupSeqStore(),
 ): () => void {
   if (installedFor === hold && uninstall !== null) {
     return uninstall;
@@ -55,12 +73,16 @@ export function installDeviceOverflowHoldWiring(
   const offCleared = subscribeMediaLibraryBufferCleared(() => {
     hold.release('cleanup');
   });
+  const offSessionCleanup = subscribeQuotaRawBody(
+    createSessionCleanupReader({ hold, store: cleanupSeqStore, owner: currentCleanupSeqOwner }),
+  );
   const offOwner = startOverflowHoldOwnerBridge(hold);
 
   installedFor = hold;
   uninstall = () => {
     offRefusal();
     offCleared();
+    offSessionCleanup();
     offOwner();
     ServerStorageBackend.setSampleUploadGate(null);
     installedFor = null;
