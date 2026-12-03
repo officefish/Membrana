@@ -1,33 +1,40 @@
-<!-- Сгенерировано: 2026-12-02T14:34:20.305Z (yarn code-review; daily, llm-xai) -->
+<!-- Сгенерировано: 2026-12-03T15:23:33.191Z (yarn code-review; daily, llm-xai) -->
 
 > Контур ревью (rt-8):
 > Режим: работа дня
 > Precision: exact
-> Период: 4e6b260aea7e2441e3b5cdbbf9f5e8844fca4c63^..659f088e8eb5d2ce68d361666746e79bf942f08d (15 коммит(ов))
-> ⚠ Oversized (>400 строк, дифф не развёрнут — ревьюить отдельно): 4e6b260a #2735 (414), 78217c77 #2738 (523), 4bcb53a9 #2740 (470), 24af784a #2746 (424), 5a8cb5fb #2748 (414), ce7a2be2 #2749 (559), 659f088e (629)
+> Период: 60c0e6b2dd1d2ca221bc02d1db00bef8685a6fbc^..401d5e11f2caece4f1a06b7812bc4880939c626c (3 коммит(ов))
+> ⚠ Oversized (>400 строк, дифф не развёрнут — ревьюить отдельно): 401d5e11 (619)
 
 ---
 
-Tier: T2
+Tier: T0
 
-**[vesnin]:** Веду дневной контур. Магистраль `recording-sessions` (#2736 OPEN) реально сдвинута: нарезка ратифицирована, s0/p1/m1a/m1b и CI-зубы миграций в MERGED; боевые флаги по умолчанию выкл. — машина не включилась сама. Антипаттерны бестиария: B6 на CI миграций не вижу (накат + `migrate diff --exit-code`, у cabinet честно зафиксирован долг #2611); B9/B10 в cut/OPEN — носители есть (`recording-sessions.json`, registry). **P1 (процесс):** шесть oversized без развёрнутого диффа в daily (`#2735` 414, `#2738` 523, `#2740` 470, `#2746` 424, `#2748` 414, `#2749` 559, хвост 629) — полный аудит схемы/p1/поздних блоков этим прогоном **не закрыт**; зубы s0 из контекста Тарасова сверять точечно, не «по титулу MERGED». Шов office→media tick и lifecycle m1a по развёрнутому диффу — форма M3/ADR-0032 Р2 соблюдена. Вердикт дня: **пропуск в ствол уже влитого** при зелёном CI; **не пропуск** слепого «s0/p1 ок» без отдельного прохода oversized. Завтра: m2a/m2/r1* не раздувать >400; `SESSION_PURGE_LIVE` / tick не включать без слова владельца.
+[vesnin]: **пропуск** по бестиарию на развёрнутом окне (3 коммита = ритуал/доки, без runtime). B1–B5/B7–B10 на diff #2752/#2753 не всплыли: `sessionCleanup` в `OPEN.md` — тип, writer/reader, `null` в сухом ходе и стрелка s0→m3→c1, не «проза без носителя». B6: `ritual-day` close=pass с evidence `MAIN_DAY_ISSUE` — ок для утра, не выдавать за приёмку p2/r1/c1. **P1-процесс:** `401d5e11` (619, diff не развёрнут) — отдельный построчный проход до «принято»; в рабочем дереве куча untracked review/CLOSURE — не смешивать с вердиктом по стволу. Имя флага `SESSION_PURGE_LIVE` vs `SESSION_PURGE_LIVE_ENABLED` — выровнять, не nit-BLOCK.
 
-**[Teamlead]:** День — старт спринта + несущие блоки, не «общий рефакторинг». Риски на утро: (1) ревью-долг oversized s0/p1 и поздних MERGED; (2) параллель p∥m только в разных пакетах, `membrane-context-fanout` — владелец p1; (3) c1 не начинать до источника `sessionCleanup` (m3).  
-Утро: прочитать этот `DAILY_CODE_REVIEW`;  
-`yarn turbo run lint typecheck test --filter=@membrana/background-media --filter=@membrana/background-office --filter=@membrana/background-cabinet`;  
-при касании prisma — убедиться, что PR-пути задели `media-migrations` / `cabinet-migrations`;  
-`yarn sprint:gate` (если в ритме блока) по cut `recording-sessions`. Smoke: tick при `RECORDING_SESSIONS_TICK_ENABLED=false` — полная тишина.
+[Teamlead]: День в коммитах — **ритуал 03.12**, не код эпика: #2752 MERGED (standup/MAIN/STRATEGY + trail open), #2753 MERGED (owner-choice recording-sessions, ручная чеканка MAIN, контракт cleanup, swallow, p2-контекст Rodchenko, assertions/gates, deps-watch). Магистраль владельца согласована: verify oversized → контракт → p2/r1a/r1b/c1, флаги выкл. Риск на завтра: **ложная закрытость** — в uncommitted уже `CLOSURE.md`/ревью c1·p2·r1*, а в окне ревью **нет** product-diff этих блоков; не считать спринт принятым по ритуальным PR. PR size: #2752 OK (~181), #2753 OK (~327), **401d5e11 oversized (+619)**. Утро: прочитать этот файл; не включать tick/purge; если CLOSURE претендует на done — сначала зубы по media/office/cabinet и факт «tick=false → тишина».
 
-**[Архитектор]:** Границы верные: схема/носители → политика кабинета (истина) → копия на media рассылкой → lifecycle в media → будильник только office. `sessionCleanup: null` в s0 как провод, значение из m3 — стрелка s0→m3→c1 держится. p2 после m3 в cut — не опережать дверь формой. Второго источника истины по `sessionPolicy*` не плодить.
+[Архитектор]: Контракт `sessionCleanup` в `OPEN.md` держит канон: поле на `GET …/quota`, `{seq,sessionId,confirmedAt}|null`, пишет m3, читает c1, в сухом ходе всегда `null`, снятие hold событием cleanup (не «появилось место»). Ручная правка MAIN после генератора (#2752→#2753) правильная: c1/p2 открыты **после** m3 в стволе, не «только verify навечно». Следить, чтобы p2 не завёл второй источник `sessionPolicy*` и чтобы binding читался из списка узлов, не из «умолчаний без признака».
 
-**[Структурщик]:** m1a/m1b: модули тонкие, `ApiTokenGuard` на двери tick, состояние не в памяти процесса (updateMany/лиз/seq). Тесты рядом с красным входом (перезапись причины, граница срока, живой лиз, overlap, токен не в логе) — C7/C9. C1: циклов media↔office в развёрнутом нет. C8: `Logger`, не `console.log`. Oversized s0/p1 по файлам зоны cut — в этом daily не верифицированы построчно.
+[Структурщик]: Швы office/media/cabinet в развёрнутом diff не трогались — только docs/tasks/comms/security snapshot. `main-day-assertions` + `morning-gates-state` согласованы на `recording-sessions` / 2026-12-03. deps-watch: ротация id advisory + новые **high** по `tar` — санитарный хвост, не блок ритуала. Тесты в снимке: turbo test 71 OK, lint 42 OK; в логе media мелькает `blobsFailed: 1` — утром уточнить, не маскировать.
 
-**[Математик]:** Чистые `openBlocker` / `closeRequestsFor` / `snapshotOf` — без UI и без побочных эффектов; срок = `startedAt + duration`, не «время тика». Коллизия `(deviceId,seq)` — один retry, затем skip, не throw. JSON ответа tick в try — ок. На m2a: вынос выборки без смены поведения downgrade — зуб «старые тесты зелёные без правок» обязателен.
+[Математик]: —
 
-**[Музыкант]:** Продуктовый DSP/Web Audio в развёрнутом диффе не тронут. Контур прибора (c1, hold/`sessionCleanup`) ещё впереди — не смешивать с lifecycle. Флаги тика и live-purge выкл. — правильно для сухого хода.
+[Музыкант]: DSP/audio-engine в diff нет. c1 (прибор) по канону — только чтение cleanup и `release('cleanup')` при `seq > lastSeenSeq`; не смешивать с Web Audio и не включать боевой purge «заодно».
 
-**[Верстальщик]:** UI-формы p2 в развёрнутом куске дня нет (только docs/двери API). Когда p2: DESIGN.md, a11y, предупреждение про удаление остатка буфера, границы 30–600 — без бизнес-логики в JSX.
+[Верстальщик]: В стволе — контекст p2 Rodchenko (форма мембраны + витрина узла, warning на вкл, a11y, разрез p2a/p2b ≤400). Кода UI в окне ревью нет; при приёмке p2 — строго DESIGN, логика вне JSX (`bufferPolicyForm` как образец), без PUT с узла при `binding: true`.
 
-Итоговый артефакт: `docs/DAILY_CODE_REVIEW.md` (вечер 2026-12-02, контур recording-sessions + CI миграций + m1)  
-Definition of Done (утро): зелёные `lint typecheck test` по media/office/cabinet; tick-флаг выкл.; нет сюрприза `sessionCleanup` до m3; backlog — точечная сверка oversized `#2738`/`#2740`/хвоста с зубами s0 (PATCH ranges, `sessionEnabledAt` только сервер, unique seq, flags default false).  
-Риски: **P1** — непросмотренные oversized уже в main; **P1** — #2611 цепочка cabinet с нуля всё ещё вне зуба; **P2** — estimate m2/r1b = 400, снова oversized. P0 по развёрнутому m1/CI — нет.
+Итоговый артефакт: `docs/DAILY_CODE_REVIEW.md` (вечер 2026-12-03); опора — #2752, #2753, контракт в `docs/local-sprint/recording-sessions/OPEN.md`; `401d5e11` — вне развёрнутого audit.
+
+Definition of Done (утро):
+1. Прочитать вчерашний (этот) `DAILY_CODE_REVIEW` + `MAIN_DAY_ISSUE` / `OPEN.md` (контракт cleanup).
+2. `yarn turbo run lint typecheck test --filter=@membrana/background-media --filter=@membrana/background-office --filter=@membrana/background-cabinet`
+3. Smoke: `RECORDING_SESSIONS_TICK_ENABLED=false` → полная тишина tick (нет side-effect media/office).
+4. Построчно `401d5e11` (619) либо вынести findings в cut/журнал; не принимать CLOSURE без code-diff p2/r1/c1.
+5. Сверить имя флага purge (`SESSION_PURGE_LIVE` vs `*_ENABLED`) с кодом; оба live-флага **false**.
+6. Не стартовать top-3 и не читать `STRATEGIC_PLAN_DAY` (17.07) как план.
+
+Риски:
+- **P1:** oversized `401d5e11` без построчного diff + uncommitted CLOSURE/reviews → риск «ритуал/проза = спринт сдан» (B3/B9).
+- **P1:** product-блоки дня (p2/r1a/r1b/c1) **вне** окна 3 коммитов — приёмка только по отдельному diff/PR.
+- **P2:** дрейф имени `SESSION_PURGE_LIVE(_ENABLED)`; estimate cut снова ~400+тесты; #2611 cabinet migrate-from-scratch; новые high в deps-watch (`tar`); `blobsFailed: 1` в media.
