@@ -4,8 +4,9 @@ import { resolve } from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
 
+import { DOWNGRADE_CRITERIA } from '../../domain/downgrade-policy';
 import { MembraneSessionPolicyService } from './membrane-session-policy.service';
-import { DEFAULT_SESSION_POLICY, explainDeviceSessionPolicy, parseSessionPolicy } from './session-policy';
+import { DEFAULT_SESSION_POLICY, SESSION_POLICY_BOUNDS, explainDeviceSessionPolicy, parseSessionPolicy } from './session-policy';
 
 const OWN = { sessionPolicyEnabled: true, sessionPolicyDurationMinutes: 90, sessionPolicySelectionLimit: 50, sessionPolicyCriterion: 'drone-likeness' };
 const OWN_POLICY = { enabled: true, durationMinutes: 90, selectionLimit: 50, criterion: 'drone-likeness' };
@@ -172,5 +173,23 @@ describe('миграция и схема — текстом', () => {
     const inSql = [...statements.matchAll(/"(?:sessionPolicyCriterion|criterion)" TEXT NOT NULL DEFAULT '([^']+)'/g)].map((m) => m[1]);
     expect(inSchema).toEqual([DEFAULT_SESSION_POLICY.criterion, DEFAULT_SESSION_POLICY.criterion]);
     expect(inSql).toEqual(inSchema);
+  });
+
+  // Порчи: сдвинуть границу или убрать критерий в SQL ИЛИ в константах домена → красный (два пояса расходятся молча).
+  it('CHECK обеих таблиц держат те же границы и тот же закрытый список, что домен', () => {
+    const { durationMinutes, selectionLimit } = SESSION_POLICY_BOUNDS;
+    const criteria = DOWNGRADE_CRITERIA.map((c) => `'${c}'`).join(', ');
+    const expected = (table: string, column: (field: string) => string) =>
+      [
+        [column('durationMinutes'), `BETWEEN ${durationMinutes.min} AND ${durationMinutes.max}`],
+        [column('selectionLimit'), `BETWEEN ${selectionLimit.min} AND ${selectionLimit.max}`],
+        [column('criterion'), `IN (${criteria})`],
+      ].map(([name, body]) => `CONSTRAINT "${table}_${name}_check" CHECK ("${name}" ${body})`);
+    const onDevice = (field: string) => `sessionPolicy${field[0]!.toUpperCase()}${field.slice(1)}`;
+    const checks = [...expected('Device', onDevice), ...expected('MembraneSessionPolicy', (field) => field)];
+    for (const check of checks) expect(statements).toContain(check);
+    // Ровно эти шесть: лишний или ослабленный CHECK (например, второй с другими границами) не пройдёт незамеченным.
+    expect([...statements.matchAll(/CONSTRAINT "[^"]+_check" CHECK \(.+\)(?=[,;]?$)/gm)].map((m) => m[0]).sort()).toEqual([...checks].sort());
+    expect([durationMinutes, selectionLimit]).toEqual([{ min: 30, max: 600 }, { min: 1, max: 10000 }]);
   });
 });
