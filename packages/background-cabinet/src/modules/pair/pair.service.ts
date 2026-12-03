@@ -54,11 +54,15 @@ export class PairService {
     let mediaClientKeyRaw: string;
     // Одна сборка контекста на все дороги (#2281, #2308): квоты тарифа + эффективная политика
     // переполнения. Новый прибор (`device` = null) при стоящей галочке слушает мембрану сразу.
-    const policySetting = await this.prisma.membraneBufferPolicy.findUnique({
-      where: { membraneId: node.membrane.id },
-    });
+    // Политика сессии мембраны (#2736) читается и здесь: без строки в контексте привязка уезжала бы
+    // БЕЗ `sessionPolicy`, и прибор, привязанный при стоящей галочке, политики мембраны не получал.
+    const where = { membraneId: node.membrane.id };
+    const [policySetting, sessionPolicy] = await Promise.all([
+      this.prisma.membraneBufferPolicy.findUnique({ where }),
+      this.prisma.membraneSessionPolicy.findUnique({ where }),
+    ]);
     const membraneContext = membraneContextForDevice(
-      { ...node.membrane, ...membranePolicyScope(policySetting) },
+      { ...node.membrane, ...membranePolicyScope(policySetting), sessionPolicy },
       node.device ?? null,
     );
 
