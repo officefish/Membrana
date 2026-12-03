@@ -28,14 +28,27 @@ const loadHandlers = () => import('@membrana/plugin-handlers');
 const loadCore = () => import('@membrana/media-library-service');
 
 export const CLOSE_PHASE_SELECT = 'select';
-/** Следующая фаза после выборки: порядок `select → folder → ring → move → delete → verify` (M4 К4). В этом спринте её никто не исполняет. */
+/** Следующая фаза после выборки: порядок `select → folder → ring → move → delete → verify` (M4 К4). Исполняет её `folder/` и только под боевым ключом; в сухом ходе задание в ней покоится. */
 export const CLOSE_PHASE_AFTER_SELECT = 'folder';
 export const CLOSE_JOB_WAITING_LIVE = 'waiting_live';
 export const PAUSE_LIVE_OFF = 'live_off';
 export const PAUSE_CLOSE_FAILED = 'close_failed';
 const JOB_DEAD_LETTER: RetryPolicyJobStatus = 'dead_letter';
 /** В задание — только класс ошибки (как `errorSummary` уборщика): текст ошибки может нести путь файла. */
-export const closeErrorCode = (error: unknown): string => `select_failed:${error instanceof Error ? error.name : 'unknown'}`.slice(0, 200);
+export const closeErrorCode = (error: unknown, phase: string = CLOSE_PHASE_SELECT): string => `${phase}_failed:${error instanceof Error ? error.name : 'unknown'}`.slice(0, 200);
+
+/** Путь отказа задания, общий для фаз: попытка, срок повтора, причина-код; исчерпание — `dead_letter` и пауза «закрытие не удалось». */
+export async function failCloseJob(prisma: Pick<PrismaService, '$transaction'>, job: Pick<RecordingSessionCloseJob, 'id' | 'sessionId' | 'attempt'>, phase: string, error: unknown, now: Date) {
+  const code = closeErrorCode(error, phase);
+  const next = decideAfterAttempt(job, [{ action: 'failed', error: code }], now);
+  // Одна транзакция: «задание исчерпано» и «пауза — закрытие не удалось» пишутся вместе или не пишутся вовсе.
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.recordingSessionCloseJob.updateMany({ where: { id: job.id, phase }, data: { attempt: next.attempt, status: next.status, nextAttemptAt: next.nextAttemptAt, lastError: code, leaseUntil: null } });
+    const awaiting = { id: job.sessionId, state: 'pause' as const, pauseReason: PAUSE_AWAITING_RELEASE };
+    if (count === 1 && next.status === JOB_DEAD_LETTER) await tx.recordingSession.updateMany({ where: awaiting, data: { pauseReason: PAUSE_CLOSE_FAILED } });
+  });
+  return next;
+}
 
 @Injectable()
 export class RecordingSessionCloseRunner implements OnModuleInit {
@@ -98,13 +111,7 @@ export class RecordingSessionCloseRunner implements OnModuleInit {
         await tx.recordingSession.updateMany({ where: awaiting, data: { selectionMode: plan.selectionMode, pauseReason } });
       });
     } catch (error) {
-      const code = closeErrorCode(error);
-      const next = decideAfterAttempt(job, [{ action: 'failed', error: code }], now);
-      // Одна транзакция: «задание исчерпано» и «пауза — закрытие не удалось» пишутся вместе или не пишутся вовсе.
-      await this.prisma.$transaction(async (tx) => {
-        const { count } = await tx.recordingSessionCloseJob.updateMany({ where: stillSelect, data: { attempt: next.attempt, status: next.status, nextAttemptAt: next.nextAttemptAt, lastError: code, leaseUntil: null } });
-        if (count === 1 && next.status === JOB_DEAD_LETTER) await tx.recordingSession.updateMany({ where: awaiting, data: { pauseReason: PAUSE_CLOSE_FAILED } });
-      });
+      const next = await failCloseJob(this.prisma, job, CLOSE_PHASE_SELECT, error, now);
       this.logger.warn({ sessionId: session.id, attempt: next.attempt, status: next.status }, 'recording-sessions close: select failed');
     }
     return 1;
