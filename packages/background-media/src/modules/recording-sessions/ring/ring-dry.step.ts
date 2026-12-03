@@ -27,6 +27,7 @@ const loadCore = () => import('@membrana/media-library-service');
 
 export const RING_PLAN_STEP = 'ring_plan';
 export const RING_QUOTA_UNAVAILABLE = 'quota_unavailable';
+export const [RING_PLAN_MAX_FAILURES, RING_PLAN_FAILED] = [5, 'ring_plan_failed'] as const; // потолок сбоев расчёта (счёт — `outcomes.ringPlanFailures`): дальше конечная запись, шаг задание не берёт и не шумит
 const CLOSED_STATES = ['closed', 'closed_early'] as const;
 const idsOf = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
 type Reader = Pick<PrismaService, 'recordingSession' | 'collection' | 'sample'>;
@@ -78,8 +79,9 @@ export class RingDryStep implements OnModuleInit {
         await write({ outcomes: { ...outcomes, [RING_OUTCOME_KEY]: ring }, ringSkipped: 'skippedPinned' in ring ? ring.skippedPinned : [] });
         ringPlans += 1;
       } catch (error) {
-        this.logger.warn({ sessionId: job.sessionId, error: error instanceof Error ? error.name : 'unknown' }, 'recording-sessions ring: dry plan failed');
-        await write({ lastError: closeErrorCode(error, RING_PLAN_STEP) }).catch(() => undefined);
+        const ringPlanFailures = (typeof outcomes.ringPlanFailures === 'number' ? outcomes.ringPlanFailures : 0) + 1;
+        this.logger.warn({ sessionId: job.sessionId, error: error instanceof Error ? error.name : 'unknown', ringPlanFailures }, 'recording-sessions ring: dry plan failed');
+        await write({ lastError: closeErrorCode(error, RING_PLAN_STEP), outcomes: { ...outcomes, ringPlanFailures, ...(ringPlanFailures >= RING_PLAN_MAX_FAILURES ? { [RING_OUTCOME_KEY]: { unavailable: RING_PLAN_FAILED } } : {}) } }).catch(() => undefined);
       }
     }
     return { ringPlans };

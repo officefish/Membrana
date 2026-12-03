@@ -5,7 +5,7 @@
  */
 import 'reflect-metadata';
 
-import { NotFoundException } from '@nestjs/common';
+import { Logger, NotFoundException } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { bindCloseStep, runPendingCloseJobs } from '../close/close-entry-points';
@@ -117,7 +117,7 @@ const RING = {
   skippedPinned: [{ victimSessionId: 'note', collectionId: 'session-note', pinnedCount: 1 }, { victimSessionId: 'label', collectionId: 'session-label', pinnedCount: 1 }],
 };
 
-afterEach(() => (['select', 'ring_plan', 'folder'] as const).forEach((phase) => bindCloseStep(phase, null)));
+afterEach(() => (vi.restoreAllMocks(), (['select', 'ring_plan', 'folder'] as const).forEach((phase) => bindCloseStep(phase, null))));
 
 describe('сухой шаг кольца', () => {
   it('пишет план только в строку задания: помеченные заметкой и меткой пропущены, набор человека не тронут, фаза и статус те же', async () => {
@@ -154,6 +154,18 @@ describe('сухой шаг кольца', () => {
     broken = false;
     expect(await m.step.runRingPlans(NOW)).toEqual({ ringPlans: 1 });
     expect(m.foreignWrites() + none.foreignWrites()).toBe(0);
+  });
+
+  it('потолок сбоев: пять сбоев — конечная запись, шестой тик молчит; успех после двух сбоев пишет план как обычно', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    let failing = true;
+    const quota = () => (failing ? Promise.reject(new TypeError('db')) : { userStorage: { usedBytes: 9900, limitBytes: 10_000 } });
+    const [dead, healed] = [make({ quota }), make({ quota })];
+    for (let tick = 0; tick < 6; tick += 1) await dead.step.runRingPlans(NOW).then(() => (tick < 2 ? healed.step.runRingPlans(NOW) : null));
+    expect([warn.mock.calls.length, dead.getQuota.mock.calls.length, dead.prisma.recordingSessionCloseJob.updateMany.mock.calls.length]).toEqual([5 + 2, 5, 5]); // предупреждений: пять у исчерпанного и два у второго задания
+    expect(dead.jobs[0]).toMatchObject({ phase: 'folder', status: 'waiting_live', outcomes: { ...OUTCOMES, ringPlanFailures: 5, ring: { unavailable: 'ring_plan_failed' } } });
+    failing = false;
+    expect([await healed.step.runRingPlans(NOW), healed.jobs[0]!.outcomes]).toEqual([{ ringPlans: 1 }, { ...OUTCOMES, ringPlanFailures: 2, ring: RING }]);
   });
 
   it('шаг стоит в порядке тика сразу после выборки и до папки', async () => {
