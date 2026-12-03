@@ -4,6 +4,12 @@ export const BUFFER_COLLECTION_ID = '__buffer__';
 export const TARIFF_DATASET_COLLECTION_ID = '__tariff_dataset__';
 export const TARIFF_DATASET_SYSTEM_KEY = 'tariff-dataset' as const;
 /**
+ * Признак папки сессии записи. Копия строки сервера записей — `RECORDING_SESSION_SYSTEM_KEY` в
+ * `packages/background-media/src/modules/recording-sessions/close/buffer-full-close.ts`
+ * (библиотека сервер не импортирует); менять обе вместе.
+ */
+export const RECORDING_SESSION_SYSTEM_KEY = 'recording-session' as const;
+/**
  * Человеческое имя системного набора. Идентификатора тарифа в нём НЕТ (#2561): назначенный
  * каталог живёт в `Device.datasetCatalogId` и едет в `/quota`, имя про него молчит — иначе после
  * смены тарифа одна из двух надписей обязательно лжёт. Сервер записей и Studio держат копии

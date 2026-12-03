@@ -23,7 +23,7 @@ export interface Collection {
   kind: CollectionKind;
   createdAt: string;
   updatedAt: string;
-  systemKey?: 'tariff-dataset';
+  systemKey?: 'tariff-dataset' | 'recording-session';
   /** Server-reported count; may be set before samples are loaded into snapshot. */
   sampleCount?: number;
 }

@@ -341,6 +341,7 @@ export function SampleLibraryPage() {
               readOnlyCollection={lib.readOnlyCollection}
               quotaBlocked={lib.quotaBlocked}
               canMutate={lib.canMutate}
+              canMoveOut={lib.canMoveOut}
               handleImport={lib.handleImport}
               nodeSamples={lib.nodeSamples}
               moveTargets={lib.moveTargets}

@@ -7,6 +7,7 @@ export {
   BUFFER_COLLECTION_ID,
   TARIFF_DATASET_COLLECTION_ID,
   TARIFF_DATASET_SYSTEM_KEY,
+  RECORDING_SESSION_SYSTEM_KEY,
   FREE_V1_CATALOG_ID,
   DEFAULT_LOCAL_QUOTA_BYTES,
   DEFAULT_MAX_BUFFER_SAMPLES,
@@ -14,6 +15,16 @@ export {
   DEFAULT_SAMPLES_PAGE_SIZE,
   type MediaLibraryConfig,
 } from './constants.js';
+
+export {
+  RECORDING_SESSION_FOLDER_LABEL,
+  SYSTEM_DATASET_LABEL,
+  canMoveSamplesOut,
+  collectionDisplayName,
+  isRecordingSessionFolder,
+  sessionFolderDisplayName,
+  systemCollectionBadge,
+} from './recording-session-folder.js';
 
 /** Правило страницы стоит рядом с размером страницы — одно место на кабинет и Studio (#2505).
  *  Дверь и оболочка Electron держат свои объявления того же числа — см. шапку `samples-page.ts`. */

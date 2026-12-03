@@ -3,6 +3,7 @@ import {
   BUFFER_COLLECTION_ID,
   DEFAULT_SAMPLES_PAGE_SIZE,
   TARIFF_DATASET_SYSTEM_KEY,
+  canMoveSamplesOut,
   clampSamplesPage,
   isQuotaFull,
   isReadOnlyCollection,
@@ -396,6 +397,8 @@ export function useCabinetSampleLibrary() {
   const readOnlyCollection = isReadOnlyCollection(selectedCollection);
   const quotaBlocked = active ? isQuotaFull(snapshot.quota) : false;
   const canMutate = isNodeView && active && !readOnlyCollection && !busy;
+  // Вынос проб шире правки: из папки сессии пробы выносить можно, менять её саму — нет (c1).
+  const canMoveOut = isNodeView && active && !busy && canMoveSamplesOut(selectedCollection);
   const canLabelCatalog = isCatalogView && isAdmin && Boolean(membraneId);
 
   const handlePatchCatalogLabelNotes = useCallback(
@@ -582,7 +585,7 @@ export function useCabinetSampleLibrary() {
 
   const handleMove = useCallback(
     async (sampleId: string, toId: string) => {
-      if (!toId || readOnlyCollection) return;
+      if (!toId || !canMoveOut) return;
       // Перенос говорит, КУДА едет (#2110): «переносится в …» пока идёт, «перенесено в …» по
       // исходу. Прежде тост знал, что перенесён, но не знал куда.
       //
@@ -596,7 +599,7 @@ export function useCabinetSampleLibrary() {
       });
       await reloadSamplesPage();
     },
-    [readOnlyCollection, reloadSamplesPage, runMediaOp, service, showInfo, showSuccess, snapshot.collections],
+    [canMoveOut, reloadSamplesPage, runMediaOp, service, showInfo, showSuccess, snapshot.collections],
   );
 
   /**
@@ -757,6 +760,7 @@ export function useCabinetSampleLibrary() {
     readOnlyCollection,
     quotaBlocked,
     canMutate,
+    canMoveOut,
     moveTargets,
     canMoveAll,
     sourceIsBuffer,

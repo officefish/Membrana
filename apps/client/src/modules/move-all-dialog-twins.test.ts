@@ -198,7 +198,8 @@ describe('дома заведены на окно, а не на тихий пе�
      * ПОРЧА: дописать буфер в `canMoveFrom` / `canMutate` — зуб краснеет.
      */
     const studio = read(STUDIO_MODULE);
-    expect(studio).toContain('const canMoveFrom = Boolean(selected) && !readOnlyCollection;');
+    // c1 (#2736): правило выноса уехало в ядро — из папки сессии пробы выносить можно.
+    expect(studio).toContain('const canMoveFrom = canMoveSamplesOut(selected);');
     // Построчный орган («Переместить» у строки пробы) живёт на непривязанном предикате. С #2505
     // орган рисует таблица, а предикат ей передаёт модуль — сторожим и шов, и орган.
     expect(studio).toContain('canMoveFrom={canMoveFrom}');
