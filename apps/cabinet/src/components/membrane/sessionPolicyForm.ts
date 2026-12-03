@@ -77,6 +77,7 @@ export function denyAt(reason: string): SessionErrors {
   return DENY.get(reason) ?? { form: `Неизвестная причина отказа: ${reason}` };
 }
 
+/** Сравнение — по сырым строкам полей: «240 » против «240» считается правкой, хотя проверка границ пробелы срезает. */
 export function isDirty(draft: SessionPolicyDraft, saved: SessionPolicyDraft): boolean {
   return (Object.keys(saved) as (keyof SessionPolicyDraft)[]).some((key) => draft[key] !== saved[key]);
 }
