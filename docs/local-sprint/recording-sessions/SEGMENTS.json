@@ -1,0 +1,18 @@
+{
+  "schema": "sprint-segments/1",
+  "sprintId": "recording-sessions",
+  "measuredAt": "2026-12-03T18:20:00+03:00",
+  "note": "Замер — сумма additions+deletions всех слитых PR блока по GitHub (код вместе с тестами). s0 #2738; p1 #2740+#2744; m1 #2742+#2743; m2a #2745; m2 #2746+#2747; m3 #2748; p2 #2754+#2757+#2758; r1a #2759; r1b #2760+#2763; c1 #2761+#2762. Вне замера: зубы CI #2739, #2741 и исправления проверочного прохода #2755, #2756.",
+  "segments": [
+    { "cutBlockId": "s0-media-session-carriers", "changedLines": 523 },
+    { "cutBlockId": "p1-cabinet-session-policy", "changedLines": 591 },
+    { "cutBlockId": "m1-session-lifecycle-and-tick", "changedLines": 550 },
+    { "cutBlockId": "m2a-shared-selection", "changedLines": 399 },
+    { "cutBlockId": "m2-session-close-runner-dry", "changedLines": 766 },
+    { "cutBlockId": "m3-session-doors", "changedLines": 414 },
+    { "cutBlockId": "p2-cabinet-session-policy-form", "changedLines": 892 },
+    { "cutBlockId": "r1a-session-folder", "changedLines": 424 },
+    { "cutBlockId": "r1b-session-ring-dry", "changedLines": 871 },
+    { "cutBlockId": "c1-client-session-cleanup", "changedLines": 850 }
+  ]
+}
