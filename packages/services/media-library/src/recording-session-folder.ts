@@ -52,3 +52,16 @@ export function sessionFolderDisplayName(
   const label = criteria.find((c) => c.id === name.slice(head.length))?.label;
   return label ? head + label : name;
 }
+
+/**
+ * Имя набора для показа. Перевод хвоста — ТОЛЬКО у папки сессии: набор человека с именем
+ * «Сессия №… · drone-likeness» назвал так человек, и показывается он как есть.
+ */
+export function collectionDisplayName(
+  collection: Pick<Collection, 'name' | 'kind' | 'systemKey'>,
+  criteria: ReadonlyArray<{ readonly id: string; readonly label: string }>,
+): string {
+  return isRecordingSessionFolder(collection)
+    ? sessionFolderDisplayName(collection.name, criteria)
+    : collection.name;
+}

@@ -22,6 +22,7 @@ const REPO = join(__dirname, '..', '..', '..', '..', '..');
 const read = (path: string): string => readFileSync(join(REPO, path), 'utf8');
 
 const PANEL = read('apps/cabinet/src/components/sample-library/SampleLibraryMainPanel.tsx');
+const SIDEBAR = read('apps/cabinet/src/components/sample-library/SampleLibrarySidebar.tsx');
 const HOOK = read('apps/cabinet/src/lib/useCabinetSampleLibrary.ts');
 const STUDIO = read('apps/client/src/modules/SampleLibraryModule.tsx');
 
@@ -70,7 +71,14 @@ describe('оба дома зовут правило ядра', () => {
       expect(src).toContain('systemCollectionBadge(');
       expect(src).not.toMatch(/kind === 'system' \? \(\s*<span[^>]*>системный датасет/u);
     }
-    expect(PANEL).toContain('sessionFolderDisplayName(selectedCollection.name, CHART_LIST_CRITERIA)');
+  });
+
+  it('критерий словами — только у папки сессии: заголовок и список наборов судит ядро по набору, а не по имени', () => {
+    // Помощник имени (`sessionFolderDisplayName`) судит одну строку и набора не видит: позови
+    // его дом напрямую — набор человека «Сессия №… · drone-likeness» показался бы переведённым.
+    expect(PANEL).toContain('collectionDisplayName(selectedCollection, CHART_LIST_CRITERIA)');
+    expect(SIDEBAR).toContain('{collectionDisplayName(col, CHART_LIST_CRITERIA)}');
+    for (const src of [PANEL, SIDEBAR]) expect(src).not.toContain('sessionFolderDisplayName');
   });
 
   it('вынос судит `canMoveSamplesOut`; орган выноса кабинета получает именно его', () => {

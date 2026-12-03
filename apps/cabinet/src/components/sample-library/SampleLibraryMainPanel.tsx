@@ -6,7 +6,7 @@ import { CHART_LIST_CRITERIA } from '@/plugins/chart-list/chartList';
 import {
   BUFFER_COLLECTION_ID,
   isBufferQuotaFull,
-  sessionFolderDisplayName,
+  collectionDisplayName,
   systemCollectionBadge,
 } from '@membrana/media-library-service';
 
@@ -110,7 +110,7 @@ export function SampleLibraryMainPanel({
   // «Папка сессии» либо «системный датасет»; критерий в имени папки — словами (c1, M4 К7).
   const systemBadge = systemCollectionBadge(selectedCollection);
   const collectionTitle = selectedCollection
-    ? sessionFolderDisplayName(selectedCollection.name, CHART_LIST_CRITERIA)
+    ? collectionDisplayName(selectedCollection, CHART_LIST_CRITERIA)
     : '—';
   const bufferFull =
     selection.kind === 'node' &&

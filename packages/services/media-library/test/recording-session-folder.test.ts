@@ -5,6 +5,9 @@
  * признак; папка подписана «системный датасет»; вынос из неё запрещён либо разрешён из
  * тарифного набора; хвост имени не переведён либо переведён у чужого имени.
  */
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createServerStorageBackend } from '../src/backends/server-storage-backend.js';
@@ -12,6 +15,7 @@ import { isReadOnlyCollection } from '../src/buffer-cleanup.js';
 import { RECORDING_SESSION_SYSTEM_KEY, TARIFF_DATASET_SYSTEM_KEY } from '../src/constants.js';
 import {
   canMoveSamplesOut,
+  collectionDisplayName,
   isRecordingSessionFolder,
   sessionFolderDisplayName,
   systemCollectionBadge,
@@ -49,6 +53,18 @@ describe('бэкенд: закрытый список признаков', () =>
     expect(keys).toEqual([RECORDING_SESSION_SYSTEM_KEY, TARIFF_DATASET_SYSTEM_KEY, undefined, undefined]);
     expect(RECORDING_SESSION_SYSTEM_KEY).toBe('recording-session');
   });
+
+  it('признак папки — та же строка, что у сервера записей (статическая сверка исходника)', () => {
+    // Импорта через границу пакетов нет, поэтому сверяется текст: разойдутся строки — сервер
+    // создаст папку, а библиотека молча отбросит признак и подпишет её «системный датасет».
+    const server = readFileSync(
+      fileURLToPath(new URL('../../../background-media/src/modules/recording-sessions/close/buffer-full-close.ts', import.meta.url)),
+      'utf8',
+    );
+    const declared = /export const RECORDING_SESSION_SYSTEM_KEY = '([^']+)';/u.exec(server)?.[1];
+    expect(declared, 'сервер записей больше не объявляет признак этой строкой').toBeDefined();
+    expect(declared).toBe(RECORDING_SESSION_SYSTEM_KEY);
+  });
 });
 
 describe('правило папки сессии — одно на оба дома', () => {
@@ -70,6 +86,23 @@ describe('правило папки сессии — одно на оба дом
     expect(canMoveSamplesOut(null)).toBe(false);
     // Признак без `kind = system` папкой не делает: судит пара, а не одна строка.
     expect(isRecordingSessionFolder({ kind: 'user', systemKey: 'recording-session' })).toBe(false);
+  });
+
+  it('системный набор без признака и с чужим признаком (после бэкенда — undefined) — не папка сессии', () => {
+    for (const alien of [{ kind: 'system' }, { kind: 'system', systemKey: undefined }] as const) {
+      expect(systemCollectionBadge(alien)).toBe('системный датасет');
+      expect(canMoveSamplesOut(alien)).toBe(false);
+      expect(isRecordingSessionFolder(alien)).toBe(false);
+    }
+  });
+
+  it('имя набора для показа: хвост переводится только у папки сессии, набор человека — как есть', () => {
+    const name = HEAD + 'drone-likeness';
+    expect(collectionDisplayName({ ...FOLDER, name }, CRITERIA)).toBe(HEAD + 'Похожесть на дрон');
+    expect(collectionDisplayName({ kind: 'user', name }, CRITERIA)).toBe(name);
+    expect(collectionDisplayName({ kind: 'buffer', name }, CRITERIA)).toBe(name);
+    expect(collectionDisplayName({ ...TARIFF, name }, CRITERIA)).toBe(name);
+    expect(collectionDisplayName({ kind: 'user', name: HEAD + 'rms' }, CRITERIA)).toBe(HEAD + 'rms');
   });
 
   it.each(CRITERIA)('критерий $id в хвосте имени показан словами', ({ id, label }) => {

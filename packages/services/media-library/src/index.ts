@@ -20,6 +20,7 @@ export {
   RECORDING_SESSION_FOLDER_LABEL,
   SYSTEM_DATASET_LABEL,
   canMoveSamplesOut,
+  collectionDisplayName,
   isRecordingSessionFolder,
   sessionFolderDisplayName,
   systemCollectionBadge,
