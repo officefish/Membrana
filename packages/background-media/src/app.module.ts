@@ -26,6 +26,7 @@ import { RecordingSessionCloseModule } from './modules/recording-sessions/close/
 import { RecordingSessionDoorsModule } from './modules/recording-sessions/doors/recording-session-doors.module';
 import { SessionFolderModule } from './modules/recording-sessions/folder/session-folder.phase';
 import { SessionRingModule } from './modules/recording-sessions/ring/ring-dry.step';
+import { SessionRingLiveModule } from './modules/recording-sessions/ring/ring.phase';
 
 const testImports =
   process.env.NODE_ENV === 'test'
@@ -88,6 +89,7 @@ const testImports =
     RecordingSessionCloseModule,
     SessionFolderModule,
     SessionRingModule,
+    SessionRingLiveModule,
     RecordingSessionDoorsModule,
   ],
   controllers: [HealthController],
