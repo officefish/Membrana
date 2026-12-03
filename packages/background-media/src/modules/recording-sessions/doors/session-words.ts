@@ -5,13 +5,13 @@
  */
 import { RecordingSessionState } from '../../../prisma/client';
 import { CLOSE_REASON_DEVICE_BUFFER_FULL } from '../close/buffer-full-close';
-import { PAUSE_CLOSE_FAILED, PAUSE_LIVE_OFF } from '../close/recording-session-close.runner';
+import { PAUSE_CLOSE_FAILED, PAUSE_LIVE_OFF, PAUSE_NO_SPACE } from '../close/recording-session-close.runner';
 import type { SelectionMode } from '../close/session-close-plan';
 import { PAUSE_AWAITING_RELEASE, type CloseRequestReason } from '../lifecycle/recording-session-lifecycle.service';
 export type SessionState = Exclude<RecordingSessionState, 'idle'>;
 export const SESSION_STATES = Object.values(RecordingSessionState).filter((s): s is SessionState => s !== 'idle');
 /** Пауза «нет места» названа замыслом (П10); пока ничего не переносится, машина её не ставит. */
-export const PAUSE_NO_SPACE = 'no_space';
+export { PAUSE_NO_SPACE };
 export const PAUSE_REASONS = [PAUSE_AWAITING_RELEASE, PAUSE_LIVE_OFF, PAUSE_CLOSE_FAILED, PAUSE_NO_SPACE] as const;
 export type PauseReason = (typeof PAUSE_REASONS)[number];
 export type CloseReason = CloseRequestReason | typeof CLOSE_REASON_DEVICE_BUFFER_FULL;

@@ -58,7 +58,7 @@ describe('словарь человека', () => {
     // Словари машины без списка читаются из её исходника: новая пауза или причина просьбы без фразы — красный.
     const pauseCodes = [...src.matchAll(/export const PAUSE_\w+ = '(\w+)'/g)].map((m) => m[1]);
     const closeCodes = [.../CloseRequestReason = ([^;]+);/.exec(src)![1].matchAll(/'(\w+)'/g)].map((m) => m[1]).concat(CLOSE_REASON_DEVICE_BUFFER_FULL);
-    expect([pauseCodes.length, closeCodes.length, SESSION_STATES.length, SELECTION_MODES.length]).toEqual([3, 4, 4, 2]);
+    expect([pauseCodes.length, closeCodes.length, SESSION_STATES.length, SELECTION_MODES.length]).toEqual([4, 4, 4, 2]);
     expect(Object.keys(CLOSE_REASON_WORDS).sort()).toEqual([...closeCodes].sort());
     const cases = [...SESSION_STATES.map((state) => ({ state, pauseReason: 'live_off', closeReason: 'duration' })), ...[...PAUSE_REASONS, ...pauseCodes].map((pauseReason) => ({ state: 'pause', pauseReason })), ...closeCodes.map((closeReason) => ({ state: 'closed_early', closeReason })), ...SELECTION_MODES.map((selectionMode) => ({ state: 'running', selectionMode }))];
     for (const codes of cases) {

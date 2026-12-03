@@ -26,8 +26,8 @@ export interface RingInput {
   readonly quota: { readonly limitBytes: number; readonly usedBytes: number };
   readonly candidates: readonly RingCandidate[];
 }
-export interface RingTaken { victimSessionId: string; collectionId: string; sampleCount: number; bytes: number }
-export interface RingSkipped { victimSessionId: string; collectionId: string; pinnedCount: number }
+export type RingTaken = { victimSessionId: string; collectionId: string; sampleCount: number; bytes: number };
+export type RingSkipped = { victimSessionId: string; collectionId: string; pinnedCount: number };
 export interface RingPlan { need: number; free: number; freeAfter: number; satisfied: boolean; taken: RingTaken[]; skippedPinned: RingSkipped[] }
 
 const sum = (rows: readonly { readonly sizeBytes: number }[]): number => rows.reduce((n, r) => n + r.sizeBytes, 0);

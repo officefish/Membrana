@@ -6,9 +6,13 @@
  */
 type TickStep = (now: Date) => Promise<Record<string, number>>;
 
-const STEP_ORDER = ['select', 'ring_plan', 'folder'] as const;
+/** Фаза после кольца (M4 К4): перенос отобранного. Исполнителя пока нет — имя стоит в порядке, шаг не зовётся. */
+export const CLOSE_PHASE_MOVE = 'move';
+const STEP_ORDER = ['select', 'ring_plan', 'folder', 'ring', CLOSE_PHASE_MOVE] as const;
 const steps = new Map<(typeof STEP_ORDER)[number], TickStep>();
 export const bindCloseStep = (phase: (typeof STEP_ORDER)[number], step: TickStep | null): void => void (step ? steps.set(phase, step) : steps.delete(phase));
+/** Привязан ли исполнитель фазы: кольцо без исполнителя следующей фазы не удаляет ничего. */
+export const hasCloseStep = (phase: (typeof STEP_ORDER)[number]): boolean => steps.has(phase);
 export const bindCloseRunner = (step: TickStep | null): void => bindCloseStep('select', step);
 
 export const runPendingCloseJobs = async (now: Date): Promise<Record<string, number>> => {
