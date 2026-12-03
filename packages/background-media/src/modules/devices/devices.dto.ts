@@ -213,6 +213,11 @@ export class QuotaResponseDto {
   })
   scenarioAutoResume!: boolean;
 
-  @ApiProperty({ nullable: true, type: Object, example: null, description: 'Recording-session cleanup marker (#2736, M3): wire only, always null until the session machine lands.' })
-  sessionCleanup!: null;
+  @ApiProperty({
+    nullable: true,
+    type: Object,
+    example: { seq: 5, sessionId: '11111111-1111-4111-8111-111111111111', confirmedAt: '2026-12-02T12:00:00.000Z' },
+    description: 'Признак очистки сессии записи (#2736, M3 П7): `{ seq, sessionId, confirmedAt } | null`. null, пока нет подтверждённой очистки сессии.',
+  })
+  sessionCleanup!: { seq: number; sessionId: string; confirmedAt: string } | null;
 }

@@ -97,6 +97,31 @@ describe('политика сессий: отметку включения ст�
     expect(s.written()).toEqual(['sessionPolicyEnabled']);
   });
 
+  it('включение: отметка и разноска — ОДНА транзакция из двух операций, а не два независимых вызова', async () => {
+    const s = makeService();
+    await s.sync({ enabled: true, durationMinutes: 60 });
+    expect([s.prisma.$transaction, s.prisma.device.updateMany, s.prisma.device.update].map((f) => f.mock.calls.length)).toEqual([1, 1, 1]);
+    const ops = s.prisma.$transaction.mock.calls[0]![0];
+    expect(ops).toHaveLength(2);
+    expect(ops[0]).toBe(s.prisma.device.updateMany.mock.results[0]!.value);
+    expect(ops[1]).toBe(s.prisma.device.update.mock.results[0]!.value);
+    await s.sync({ durationMinutes: 90 }); // без включения транзакция не нужна
+    expect(s.prisma.$transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('регистрация с включённой политикой ставит отметку включения временем сервера; без включения — не ставит', async () => {
+    const create = vi.fn(async ({ data }: { data: Row }) => ({ id: 'dev-new', ...data }));
+    const keys = { issue: async () => ({ outcome: 'issued', key: { raw: 'r', keyId: 'k', createdAt: EARLIER } }) };
+    const service = new DevicesService({ device: { create } } as never, CONFIG, keys as never);
+    const before = Date.now();
+    await service.register('lab', 'other' as never, { ...CONTEXT, sessionPolicy: { enabled: true, sessionEnabledAt: '2020-01-01T00:00:00.000Z' } });
+    const on = create.mock.calls[0]![0].data;
+    expect(on.sessionPolicyEnabled).toBe(true);
+    expect((on.sessionEnabledAt as Date).getTime()).toBeGreaterThanOrEqual(before);
+    for (const sessionPolicy of [{ enabled: false }, { durationMinutes: 60 }, undefined]) await service.register('lab', 'other' as never, { ...CONTEXT, sessionPolicy });
+    for (const [call] of create.mock.calls.slice(1)) expect(call.data).not.toHaveProperty('sessionEnabledAt');
+  });
+
   it('значение от клиента не принимается ни под каким именем', async () => {
     const forged = '2020-01-01T00:00:00.000Z';
     const kept = makeService();
