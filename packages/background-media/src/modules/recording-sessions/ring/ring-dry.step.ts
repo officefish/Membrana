@@ -71,13 +71,13 @@ export class RingDryStep implements OnModuleInit {
     for (const job of await this.prisma.recordingSessionCloseJob.findMany({ where: resting, orderBy: { createdAt: 'asc' } })) {
       const outcomes = (job.outcomes ?? {}) as Record<string, unknown>;
       if (RING_OUTCOME_KEY in outcomes) continue;
-      const write = (data: object) => this.prisma.recordingSessionCloseJob.updateMany({ where: { id: job.id, ...resting }, data });
+      // Оптимистичная проверка: задание изменили между чтением и записью — запись не применяется, следующий тик считает заново.
+      const write = (data: object) => this.prisma.recordingSessionCloseJob.updateMany({ where: { id: job.id, ...resting, updatedAt: job.updatedAt }, data });
       try {
         const session = await this.prisma.recordingSession.findUnique({ where: { id: job.sessionId } });
         if (!session) continue;
         const ring = await this.plan(session, job, now);
-        await write({ outcomes: { ...outcomes, [RING_OUTCOME_KEY]: ring }, ringSkipped: 'skippedPinned' in ring ? ring.skippedPinned : [] });
-        ringPlans += 1;
+        ringPlans += (await write({ outcomes: { ...outcomes, [RING_OUTCOME_KEY]: ring }, ringSkipped: 'skippedPinned' in ring ? ring.skippedPinned : [] })).count;
       } catch (error) {
         const ringPlanFailures = (typeof outcomes.ringPlanFailures === 'number' ? outcomes.ringPlanFailures : 0) + 1;
         this.logger.warn({ sessionId: job.sessionId, error: error instanceof Error ? error.name : 'unknown', ringPlanFailures }, 'recording-sessions ring: dry plan failed');

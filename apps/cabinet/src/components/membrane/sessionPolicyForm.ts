@@ -86,3 +86,10 @@ export function isDirty(draft: SessionPolicyDraft, saved: SessionPolicyDraft): b
 export function needsEnableConfirm(saved: SessionPolicyDraft, draft: SessionPolicyDraft): boolean {
   return !saved.enabled && draft.enabled;
 }
+
+/** Действующая политика словами — для места, где полей нет (прибор под общей политикой мембраны). */
+export function describeSessionPolicy(policy: SessionPolicyView): string {
+  if (!policy.enabled) return 'Сессии выключены';
+  const criterion = CHART_LIST_CRITERIA.find((c) => c.id === policy.criterion)?.label ?? policy.criterion;
+  return `Сессии включены: ${policy.durationMinutes} минут, отбор ${policy.selectionLimit} записей, признак — ${criterion}`;
+}

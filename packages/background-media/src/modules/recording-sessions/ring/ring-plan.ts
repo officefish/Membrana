@@ -38,6 +38,7 @@ export function planRing(input: RingInput): RingPlan {
   const need = sum([...inBuffer.values()]);
   // Счёт идёт по сырой разности (перебор квоты — отрицательная), наружу — не ниже нуля.
   let raw = input.quota.limitBytes - input.quota.usedBytes;
+  // Пустой need помещается и при переборе квоты — это решение: помеченные идут сверх объёма, вытеснять ради нуля нечего.
   const fits = () => need <= Math.max(0, raw);
   const free = Math.max(0, raw);
   const victims = input.candidates

@@ -67,10 +67,25 @@ describe('planRing — чистый план', () => {
     expect(planRing(input({ quota: over, candidates: [cand('s1', T(10), [100]), cand('s2', T(20), [100])] }))).toMatchObject({ free: 0, freeAfter: 170, satisfied: true, taken: [{ victimSessionId: 's1' }, { victimSessionId: 's2' }] });
     expect(planRing(input({ quota: over, wantedIds: [], candidates: [cand('s1', T(10), [100])] }))).toMatchObject({ need: 0, free: 0, satisfied: true, taken: [] });
   });
+
+  it('перебор квоты при непустом need: жертв хватает ровно — satisfied true и freeAfter по сырой арифметике; на байт меньше — false', () => {
+    const over = { limitBytes: 1000, usedBytes: 1030 };
+    expect(planRing(input({ quota: over, candidates: [cand('s1', T(10), [130])] }))).toMatchObject({ need: 100, free: 0, freeAfter: 100, satisfied: true, taken: [{ victimSessionId: 's1', bytes: 130 }] });
+    expect(planRing(input({ quota: over, candidates: [cand('s1', T(10), [129])] }))).toMatchObject({ need: 100, free: 0, freeAfter: 99, satisfied: false, taken: [{ victimSessionId: 's1', bytes: 129 }] });
+  });
+
+  it('дубли в wantedIds need не удваивают; нулевая квота без жертв — satisfied false; пустая папка берётся с нулём байт, цикл идёт дальше', () => {
+    expect(planRing(input({ wantedIds: ['a', 'b', 'b', 'a', 'a'] }))).toMatchObject({ need: 100, free: 50 });
+    expect(planRing(input({ quota: { limitBytes: 0, usedBytes: 0 } }))).toEqual({ need: 100, free: 0, freeAfter: 0, satisfied: false, taken: [], skippedPinned: [] });
+    const plan = planRing(input({ candidates: [cand('s1', T(10), [60]), cand('empty', T(5), [])] }));
+    expect(plan.taken).toEqual([{ victimSessionId: 'empty', collectionId: 'session-empty', sampleCount: 0, bytes: 0 }, { victimSessionId: 's1', collectionId: 'session-s1', sampleCount: 1, bytes: 60 }]);
+    expect([plan.freeAfter, plan.satisfied]).toEqual([110, true]);
+  });
 });
 
 function matches(row: Row, where: Row): boolean {
   return Object.entries(where).every(([key, cond]) => {
+    if (cond instanceof Date) return row[key] instanceof Date && (row[key] as Date).getTime() === cond.getTime();
     if (cond === null || typeof cond !== 'object') return row[key] === cond;
     const c = cond as { in?: unknown[]; not?: unknown };
     return c.in ? c.in.includes(row[key]) : row[key] !== c.not;
@@ -93,7 +108,7 @@ const calls = (t: ReturnType<typeof table>, names: readonly string[] = Object.ke
 const sess = (id: string, over: Row = {}): Row => ({ id, deviceId: 'dev', seq: 1, state: 'closed', pauseReason: null, closeReason: 'duration', selectionMode: 'measured', startedAt: T(0), closedAt: T(60), folderCollectionId: `session-${id}`, folderEvictedAt: null, ...over });
 const smp = (id: string, collectionId: string, sizeBytes: number, over: Row = {}): Row => ({ id, deviceId: 'dev', collectionId, sizeBytes, notes: null, label: 'unlabeled', ...over });
 const OUTCOMES = { selected: 2, pinned: 1, remainder: 4, selectionMode: 'measured' };
-const job = (over: Row = {}): Row => ({ id: 'job-cur', sessionId: 'cur', phase: 'folder', status: 'waiting_live', attempt: 0, nextAttemptAt: null, leaseUntil: null, selectedIds: ['a', 'b'], pinnedIds: ['p', 'moved'], storageRefs: [], outcomes: { ...OUTCOMES }, ringSkipped: null, lastError: null, createdAt: T(61), ...over });
+const job = (over: Row = {}): Row => ({ id: 'job-cur', sessionId: 'cur', phase: 'folder', status: 'waiting_live', attempt: 0, nextAttemptAt: null, leaseUntil: null, selectedIds: ['a', 'b'], pinnedIds: ['p', 'moved'], storageRefs: [], outcomes: { ...OUTCOMES }, ringSkipped: null, lastError: null, createdAt: T(61), updatedAt: T(62), ...over });
 
 /** Прибор: текущая сессия в пробной паузе и четыре закрытые: с заметкой, с меткой, чистая и «папка» — набор человека. */
 function make(o: { live?: boolean; quota?: () => unknown; jobs?: Row[] } = {}) {
@@ -126,6 +141,23 @@ describe('сухой шаг кольца', () => {
     expect(m.jobs[0]).toMatchObject({ phase: 'folder', status: 'waiting_live', attempt: 0, outcomes: { ...OUTCOMES, ring: RING }, ringSkipped: RING.skippedPinned });
     expect(m.foreignWrites()).toBe(0);
     expect(m.prisma.recordingSessionCloseJob.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('задание изменили между чтением и записью — план не пишется и не считается, чужое поле цело; следующий тик пишет план, поле цело', async () => {
+    let racing = true;
+    const m = make({ quota: () => {
+      if (racing) Object.assign(m.jobs[0]!, { outcomes: { ...(m.jobs[0]!.outcomes as Row), foreign: 'kept' }, updatedAt: T(63) });
+      return { userStorage: { usedBytes: 9900, limitBytes: 10_000 } };
+    } });
+    expect([await m.step.runRingPlans(NOW), m.jobs[0]!.outcomes, m.jobs[0]!.ringSkipped]).toEqual([{ ringPlans: 0 }, { ...OUTCOMES, foreign: 'kept' }, null]);
+    racing = false;
+    expect([await m.step.runRingPlans(NOW), m.jobs[0]!.outcomes]).toEqual([{ ringPlans: 1 }, { ...OUTCOMES, foreign: 'kept', ring: RING }]);
+  });
+
+  it('выбранная и одновременно помеченная проба в need входит один раз', async () => {
+    const m = make({ jobs: [job({ pinnedIds: ['p', 'moved', 'a', 'b'] })] });
+    await m.step.runRingPlans(NOW);
+    expect((m.jobs[0]!.outcomes as { ring: Row }).ring.need).toBe(150);
   });
 
   it('повтор — no-op без чтения квоты; задание в другой фазе или статусе не трогается', async () => {
