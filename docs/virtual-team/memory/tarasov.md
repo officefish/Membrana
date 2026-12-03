@@ -5,8 +5,14 @@
 > (pinned вне бюджета — importance.json ПРОВОДИТСЯ в отбор; comparator ординалами,
 > recency — последний ключ). Полная лента и вытесненное — в архиве, не потеряно.
 
-Записей: 50 · бюджет 14250/14400 · статус ok
+Записей: 51 · бюджет 14394/14400 · статус ok
 <!-- archive_from: docs/virtual-team/memory/archive/tarasov.jsonl · transferred: 411 (причины в op-log) -->
+
+### 2026-12-03 · позиция · team-evening-feedback
+
+> Tarasov Оценка артефактов: `MAIN_DAY_ISSUE` сегодня — редкий случай, когда документ говорит правду о дне: магистраль `recording-sessions` зачеканена рукой владельца («Поддерживаю план»), критерий к вечеру сформулирован конкретно (четыре PR построчно + контракт cleanup + молчание […]
+
+— источник: `docs/seanses/team-evening-feedback-2026-12-03.md#reply-1`
 
 ### 2026-12-02 · позиция · team-evening-feedback
 
@@ -302,8 +308,8 @@
 
 — источник: `docs/seanses/tariff-single-truth-m3-upgrade-2026-09-08.md#reply-1`
 
-### 2026-09-08 · позиция · tariff-single-truth-m3-upgrade-r2
+### 2026-08-04 · позиция · static-mmbrn-container-m3-access
 
-> Планка прогона 2 жёсткая. Данности прогона 1 не трогаем: событие перехода принял, удержание до «Возобновить», снимок старых чисел в окне, откат права запрещён. Дыра прогона 1 — версия релиза не защищает порядок двух смен. Комната обязана назвать носитель порядка отдельно. Без […] _(реплик в сеансе: 7)_
+> Объекты политики образуют цепочку container → collection → lineage. Lineage определяется `canonicalRef`, а не URL Affine и не адресом байтов. _(реплик в сеансе: 6)_
 
-— источник: `docs/seanses/tariff-single-truth-m3-upgrade-r2-2026-09-08.md#reply-1`
+— источник: `docs/seanses/static-mmbrn-container-m3-access-2026-08-04.md#reply-1`

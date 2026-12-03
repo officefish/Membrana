@@ -5,8 +5,14 @@
 > (pinned вне бюджета — importance.json ПРОВОДИТСЯ в отбор; comparator ординалами,
 > recency — последний ключ). Полная лента и вытесненное — в архиве, не потеряно.
 
-Записей: 50 · бюджет 14367/14400 · статус ok
-<!-- archive_from: docs/virtual-team/memory/archive/vesnin.jsonl · transferred: 419 (причины в op-log) -->
+Записей: 50 · бюджет 14360/14400 · статус ok
+<!-- archive_from: docs/virtual-team/memory/archive/vesnin.jsonl · transferred: 421 (причины в op-log) -->
+
+### 2026-12-03 · позиция · team-evening-feedback
+
+> Vesnin Оценка артефактов: Контракт `sessionCleanup` в `OPEN.md` (#2753) — образцовая работа: тип поля на `GET …/quota` явный (`{seq, sessionId, confirmedAt} | null`), writer (m3) и reader (c1) названы, в сухом ходе всегда `null`, снятие hold — по событию cleanup, а не по […]
+
+— источник: `docs/seanses/team-evening-feedback-2026-12-03.md#reply-1`
 
 ### 2026-12-02 · позиция · team-evening-feedback
 
@@ -301,9 +307,3 @@
 > Конструкция. Один носитель правды о тарифе — матрица M1; холод не колонка права. Носитель статуса «в холоде» и срока — на сервере записей, у пробы: поля статуса и срока на `Sample`, не на `Tariff`, не на коллекции целиком, не второй журнал переходов. Коллекция-носитель смешает […] _(реплик в сеансе: 7)_
 
 — источник: `docs/seanses/tariff-single-truth-m4-downgrade-cold-2026-09-08.md#reply-1`
-
-### 2026-09-07 · позиция · team-evening-feedback
-
-> **Оценка артефактов:** Границы коворка (refusal-contract / overflow-policy / device-hold + 10 адаптеров) дисциплинированны — «переписано 0», замысел соблюдён. `DAILY_CODE_REVIEW` не развернул oversized-диффы, поэтому C1/C3/C4 по факту не проверены — это архитектурный долг, а не […]
-
-— источник: `docs/seanses/team-evening-feedback-2026-09-07.md#reply-1`

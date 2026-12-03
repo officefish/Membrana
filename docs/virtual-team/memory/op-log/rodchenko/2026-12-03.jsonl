@@ -9,3 +9,6 @@
 {"ts":"2026-12-03T08:39:45.325Z","persona":"rodchenko","verb":"surface_invoke","ref":"rodchenko-2026-12-03T08:39:39.685Z","origin":"ask-persona"}
 {"ts":"2026-12-03T09:48:35.479Z","persona":"rodchenko","verb":"cloud_query","ref":"rodchenko-2026-12-03T09:48:31.347Z","origin":"ask-persona"}
 {"ts":"2026-12-03T09:48:35.481Z","persona":"rodchenko","verb":"surface_invoke","ref":"rodchenko-2026-12-03T09:48:31.347Z","origin":"ask-persona"}
+{"ts":"2026-12-03T15:40:07.199Z","persona":"rodchenko","verb":"write_operational","ref":"rodchenko-2026-12-03-team-evening-feedback","origin":"persona-extract"}
+{"ts":"2026-12-03T15:40:07.199Z","persona":"rodchenko","verb":"transfer_to_archive","ref":"rodchenko-2026-09-07-team-evening-feedback","reason":"budget_evict","origin":"persona-extract","class":"position"}
+{"ts":"2026-12-03T15:40:07.199Z","persona":"rodchenko","verb":"rebuild_report","ref":"retained:51","origin":"persona-extract"}

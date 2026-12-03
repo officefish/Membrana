@@ -5,8 +5,14 @@
 > (pinned вне бюджета — importance.json ПРОВОДИТСЯ в отбор; comparator ординалами,
 > recency — последний ключ). Полная лента и вытесненное — в архиве, не потеряно.
 
-Записей: 51 · бюджет 14388/14400 · статус ok
-<!-- archive_from: docs/virtual-team/memory/archive/rodchenko.jsonl · transferred: 395 (причины в op-log) -->
+Записей: 51 · бюджет 14391/14400 · статус ok
+<!-- archive_from: docs/virtual-team/memory/archive/rodchenko.jsonl · transferred: 396 (причины в op-log) -->
+
+### 2026-12-03 · позиция · team-evening-feedback
+
+> Rodchenko Оценка артефактов: `MAIN_DAY_ISSUE` и `OPEN.md` описывают p2 как форму политики сессии на карточках мембраны и узла, с предупреждением при включении и отказами у полей — это уровень детализации, с которым можно спроектировать UI строго по DESIGN.md. `DAILY_CODE_REVIEW` […]
+
+— источник: `docs/seanses/team-evening-feedback-2026-12-03.md#reply-1`
 
 ### 2026-12-02 · позиция · team-evening-feedback
 
@@ -301,12 +307,6 @@
 > С витрины: оператор после понижения видит новый тариф сразу (витрина права, M3). Ему нужна честная плашка «часть звуков в холодном хранилище, срок до …, можно вывезти, нельзя править». Без статуса на пробе библиотека и доска не отличит тёплую пробу от холодной — будет ложь в UI. _(реплик в сеансе: 6)_
 
 — источник: `docs/seanses/tariff-single-truth-m4-downgrade-cold-2026-09-08.md#reply-1`
-
-### 2026-09-07 · позиция · team-evening-feedback
-
-> **Оценка артефактов:** #2316 — окно оператора «буфер полон»: один носитель, два входа, три дороги. В daily-срезе UI-код (OverflowWindow, OverflowHoldPlashka, viewModel) виден частично, но a11y фокуса/клавиатуры и соответствие `DESIGN.md` не проверены — P2/opportunity. **Итоги […]
-
-— источник: `docs/seanses/team-evening-feedback-2026-09-07.md#reply-1`
 
 ### 2026-08-04 · позиция · static-mmbrn-container-m3-access
 
