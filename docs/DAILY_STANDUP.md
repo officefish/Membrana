@@ -1,20 +1,22 @@
-<!-- Сгенерировано: 2026-12-03T07:33:50.169Z (yarn standup@bb9b94fe) -->
+<!-- Сгенерировано: 2026-12-03T07:47:42.950Z (yarn standup@60c0e6b2) -->
 <!-- Тип: ежедневный стендап виртуальной команды (daily standup / daily sync) -->
 <!-- Входы: VIRTUAL_TEAM_PROMPT, docs/prompts/FFT_METRICS_POTENTIAL_AND_LIMITS.md, STRATEGY_DAY, DAILY_CODE_REVIEW, GitHub Issues (25), packages/temp (0 файлов) -->
 <!-- Issues: gh CLI -->
-<!-- Источник фокуса: нет (магистраль владельцем не выбрана) -->
-<!-- angelina {"author":"tarasov","guard":"angelina","readAt":{"STRATEGY_DAY":{"version":"4e6b260aea7e2441e3b5cdbbf9f5e8844fca4c63","digest":"0146d985bc5446ea4e780f6cd22686db87331db9f13bc9e37cd3bb514fdef871","versionAt":"2026-12-02T10:54:52+03:00"}}} -->
+<!-- Источник фокуса: owner-choice@chat/magistral-03-12-manual -->
+<!-- angelina {"author":"tarasov","guard":"angelina","readAt":{"STRATEGY_DAY":{"version":"60c0e6b2dd1d2ca221bc02d1db00bef8685a6fbc","digest":"0146d985bc5446ea4e780f6cd22686db87331db9f13bc9e37cd3bb514fdef871","versionAt":"2026-12-03T10:43:19+03:00"}}} -->
 
-## Фокус дня
+## Фокус дня — фокус уже выбран владельцем
 
-- Магистраль владельцем ещё не выбрана (owner-choice отсутствует на 2026-12-03); стендап фокус не назначает
+Владелец 03.12: магистраль прежняя — эпик сессий записи прибора (ручной выбор вне топ-3 assets-container · chart-list-plugin · detection-alarm-loop-refactor); полноценный рабочий день по спринту recording-sessions.
+
+Сегодня это продолжение owner-choice 02–03.12 по #2736: s0/p1a/m2.1/m3 уже в `main`, но без построчного oversized-прохода и явного контракта `sessionCleanup` в `OPEN.md` ствол не считается принятым; c1 и p2 открываются только после стрелки m3→c1. Главный риск — ложная уверенность «MERGED = принято» и старт прибора/формы до зафиксированного cleanup при выключенных `RECORDING_SESSIONS_TICK_ENABLED` / `SESSION_PURGE_LIVE`. К вечеру: вердикты по #2738/#2740/#2746/#2748 с зубами unique `(deviceId,seq)`, `sessionEnabledAt` только сервер, flags default false; контракт cleanup записан; smoke «tick=false → тишина» и зелёные lint/typecheck/test media·office·cabinet + m2/m2a без подкраски тестов; затем по cut — p2, r1a, r1b, c1 в сухом ходе, без выкладки. Архитектор держит границы и контракт на `recording-sessions`; Teamlead — ритм cut/приёмку и запрет раздува >400; Структурщик — швы media/office/cabinet и двери; Математик — чистые выборки/срок без смены поведения; Музыкант не смешивает DSP с lifecycle/c1; Верстальщик — p2 строго по DESIGN (предупреждение про остаток буфера, без бизнес-логики в JSX).
 
 ## Что сознательно не делаем
 
-- Не назначаем магистраль за владельца и не разворачиваем параллельно top-3 (`assets-container` · `chart-list-plugin` · `detection-alarm-loop-refactor`) до owner-choice.
-- Не открываем c1-контур прибора и форму p2, пока в `docs/local-sprint/recording-sessions/OPEN.md` нет явного контракта `sessionCleanup` (writer=m3 → reader=c1; до m3 — null).
-- Не включаем `RECORDING_SESSIONS_TICK_ENABLED` / `SESSION_PURGE_LIVE` и не считаем MERGED s0/p1a/m2.1/m3 (#2738, #2740, #2746, #2748) принятыми без построчного oversized-прохода с зубами unique `(deviceId,seq)`, `sessionEnabledAt` только сервер, flags default false.
-- Не ставим в фокус «Этап 1.A» / benchmark harmonic+cepstral+flux / повтор free-v1 DSP и не читаем `STRATEGIC_PLAN_DAY` как план дня (вещдок от 17.07).
+- Не сменяем магистраль на top-3 (`assets-container` · `chart-list-plugin` · `detection-alarm-loop-refactor`) и не уходим в `return-hygiene` как в новый фокус.
+- Не включаем боевой tick/purge и не выкатываем на прод; не маскируем #2611 «зеленью media-only».
+- Не ставим «Этап 1.A» / benchmark harmonic+cepstral+flux / повтор free-v1 DSP и не читаем `STRATEGIC_PLAN_DAY` (17.07) как план.
+- Не раздуваем следующие cut (m2a/m2/r1*) сверх ~400 строк без нарезки; хвост #2749/evening 629 — только если блокирует зубы s0.
 
 ---
 
