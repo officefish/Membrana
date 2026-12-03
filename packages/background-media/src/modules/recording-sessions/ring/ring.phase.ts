@@ -115,7 +115,7 @@ export class RingPhase implements OnModuleInit {
     const paused = { id: session.id, state: 'pause' as const };
     await this.prisma.$transaction(async (tx) => {
       const data = ring.satisfied ? { ...record, phase: CLOSE_PHASE_MOVE, status: 'pending' } : record;
-      if ((await tx.recordingSessionCloseJob.updateMany({ where: { id: job.id, phase: CLOSE_PHASE_RING }, data })).count !== 1) return;
+      if ((await tx.recordingSessionCloseJob.updateMany({ where: { id: job.id, phase: CLOSE_PHASE_RING, leaseUntil: job.leaseUntil }, data })).count !== 1) return; // оптимистичное условие — наш лиз: перехватили или изменили задание — итог не пишется
       if (ring.satisfied) await tx.recordingSession.updateMany({ where: { ...paused, pauseReason: PAUSE_NO_SPACE }, data: { pauseReason: PAUSE_AWAITING_RELEASE } });
       else await tx.recordingSession.updateMany({ where: { ...paused, pauseReason: PAUSE_AWAITING_RELEASE }, data: { pauseReason: PAUSE_NO_SPACE } });
     });

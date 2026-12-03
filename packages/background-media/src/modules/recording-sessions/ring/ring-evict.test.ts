@@ -32,7 +32,7 @@ function table(rows: Row[], defaults: Row = {}) {
   return {
     findMany: vi.fn(async ({ where }: { where: Row }) => hit(where).map((r) => ({ ...r })).sort((a, b) => String(a.id).localeCompare(String(b.id)))),
     findFirst: vi.fn(async ({ where }: { where: Row }) => hit(where)[0] ?? null),
-    findUnique: vi.fn(async ({ where }: { where: Row }) => hit(where)[0] ?? null),
+    findUnique: vi.fn(async ({ where }: { where: Row }) => (hit(where)[0] ? { ...hit(where)[0] } : null)), // чтение — снимок, а не ссылка на строку
     count: vi.fn(async ({ where }: { where: Row }) => hit(where).length),
     create: vi.fn(async ({ data }: { data: Row }) => (rows.push({ id: `row-${rows.length + 1}`, ...defaults, ...data }), rows.at(-1)!)),
     update: vi.fn(async ({ where, data }: { where: Row; data: Row }) => write(where, data)[0]!),
@@ -51,17 +51,11 @@ function make(o: { live?: boolean; job?: Row; atLock?: (m: ReturnType<typeof mak
   const jobs: Row[] = [{ id: 'job-cur', sessionId: 'cur', phase: 'ring', status: 'pending', attempt: 0, nextAttemptAt: null, leaseUntil: null, selectedIds: ['a'], pinnedIds: [], outcomes: { selected: 1 }, ringSkipped: null, lastError: null, ...o.job }];
   const collections = [folder('session-cur'), folder('session-v1'), folder('session-v2'), folder('mine', { kind: 'user', systemKey: null })];
   const samples = [smp('a', '__buffer__', 100), smp('x1', 'session-v1', 300), smp('x2', 'session-v1', 300), smp('y1', 'session-v2', 350), smp('u1', 'mine', 50)];
-  const evictions: Row[] = [];
+  const [evictions, events]: [Row[], string[]] = [[], []];
   const tables = [sessions, jobs, collections, samples, evictions];
-  const events: string[] = [];
   const $transaction = vi.fn(async (fn: (tx: unknown) => unknown) => {
     const before = tables.map((rows) => rows.map((r) => ({ ...r })));
-    try {
-      return await fn(prisma);
-    } catch (error) {
-      tables.forEach((rows, t) => rows.splice(0, rows.length, ...before[t]!));
-      throw error;
-    }
+    return Promise.resolve(prisma).then(fn).catch((error: unknown) => { tables.forEach((rows, t) => rows.splice(0, rows.length, ...before[t]!)); throw error; });
   });
   const prisma = { recordingSession: table(sessions), recordingSessionCloseJob: table(jobs), collection: table(collections), sample: table(samples), sessionFolderEviction: table(evictions, { status: 'pending', attempt: 0, nextAttemptAt: null }), $transaction };
   const inFolder = (collectionId: string) => samples.filter((s) => s.collectionId === collectionId).map((s) => s.id);
@@ -93,6 +87,12 @@ describe('фаза ring под боевым ключом', () => {
   it('ключ выключен — ни чтения, ни записи', async () => {
     const m = make({ live: false });
     expect([await m.phase.runRingPhase(NOW), m.touched()]).toEqual([{}, 0]);
+  });
+
+  it('лиз перехвачен за время вытеснения — итог в задание не пишется, фаза и пауза прежние', async () => {
+    const m = make({ atLock: (w) => void (w.jobs[0]!.leaseUntil = T(999)) });
+    await m.phase.runRingPhase(NOW);
+    expect([m.jobs[0]!.phase, m.jobs[0]!.outcomes, m.sessions[0]!.pauseReason, m.inFolder('session-v1')]).toEqual(['ring', { selected: 1 }, 'awaiting_release', []]);
   });
 
   it('проба помечена после снимка, до транзакции — жертва отменена, не удалено ничего, записана пропущенной; берётся следующая', async () => {
