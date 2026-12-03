@@ -14,6 +14,9 @@ import {
 import { SessionPolicyEditor } from '@/components/membrane/SessionPolicyCard';
 import { describeSessionPolicy } from '@/components/membrane/sessionPolicyForm';
 
+/** Высота, которую держит и заглушка чтения, и форма связанного прибора: блок не прыгает, когда форма пришла. */
+export const FORM_RESERVED_HEIGHT = 'min-h-36';
+
 export const NODE_UNPAIRED_TEXT = 'Прибор ещё не связан — настройки сессий появятся после связки';
 
 export function NodeSessionPolicyBlock({
@@ -83,7 +86,14 @@ export function NodeSessionPolicyBlock({
       </div>
     );
   } else if (!view) {
-    body = <div className="skeleton mt-2 h-10 w-full" aria-busy="true" aria-label="Загрузка политики сессий" />;
+    body = (
+      <div
+        className={`skeleton mt-2 w-full ${FORM_RESERVED_HEIGHT}`}
+        role="status"
+        aria-busy="true"
+        aria-label="Загрузка политики сессий"
+      />
+    );
   } else if (view.subject === 'membrane') {
     body = (
       <>
@@ -94,20 +104,22 @@ export function NodeSessionPolicyBlock({
         ) : null}
         <p className="mt-1">{describeSessionPolicy(view.effectiveSessionPolicy)}</p>
         <p className="mt-1 text-xs text-base-content/60">
-          Действует общая политика мембраны —{' '}
           {onOpenMembrane ? (
-            <button type="button" className="link" onClick={onOpenMembrane}>
-              открыть карточку мембраны
-            </button>
+            <>
+              Действует общая политика мембраны —{' '}
+              <button type="button" className="link" onClick={onOpenMembrane}>
+                открыть карточку мембраны
+              </button>
+            </>
           ) : (
-            'она задаётся в разделе «Мембрана», карточка «Сессии записи».'
+            'Действует общая политика мембраны. Она задаётся в разделе «Мембрана», на карточке «Сессии записи».'
           )}
         </p>
       </>
     );
   } else {
     body = (
-      <div className="mt-2">
+      <div className={`mt-2 ${FORM_RESERVED_HEIGHT}`}>
         <SessionPolicyEditor idPrefix={`node-${nodeId}`} initial={view.sessionPolicy} onSave={save} />
       </div>
     );

@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { NodeSessionPolicyRead, SessionPolicyView, SetSessionPolicyOutcome } from '@/api/membrane';
 
-import { NODE_UNPAIRED_TEXT, NodeSessionPolicyBlock } from './NodeSessionPolicyBlock';
+import { FORM_RESERVED_HEIGHT, NODE_UNPAIRED_TEXT, NodeSessionPolicyBlock } from './NodeSessionPolicyBlock';
 
 const POLICY: SessionPolicyView = { enabled: false, durationMinutes: 240, selectionLimit: 200, criterion: 'loudness-over-floor' };
 const MEMBRANE_POLICY: SessionPolicyView = { enabled: true, durationMinutes: 60, selectionLimit: 50, criterion: 'drone-likeness' };
@@ -39,11 +39,14 @@ describe('NodeSessionPolicyBlock', () => {
 
   it('общая политика мембраны: действующая политика словами, полей нет, сохранять нечем', async () => {
     const { writer } = mount([shared]);
+    const placeholder = screen.getByRole('status', { name: 'Загрузка политики сессий' });
+    expect(placeholder.classList.contains(FORM_RESERVED_HEIGHT)).toBe(true);
     expect(await screen.findByText('Сессии включены: 60 минут, отбор 50 записей, признак — Похожесть на дрон')).toBeTruthy();
     expect(screen.getByText(/Действует общая политика мембраны/).textContent).toContain('в разделе «Мембрана»');
     expect(fields()).toHaveLength(0);
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(document.querySelectorAll('button, a, .link, .btn')).toHaveLength(0);
     expect(writer).not.toHaveBeenCalled();
+    expect([screen.queryByRole('status'), document.querySelector(`.${FORM_RESERVED_HEIGHT}`)]).toEqual([null, null]);
   });
 
   it('указатель на карточку мембраны — кнопкой, когда переход подключён', async () => {
@@ -56,6 +59,8 @@ describe('NodeSessionPolicyBlock', () => {
   it('своя политика связанного прибора: правка уезжает PUT этого узла, галочки привязки нет', async () => {
     const { reader, writer } = mount([own({ enabled: true })]);
     fireEvent.change(await screen.findByLabelText(/записей/), { target: { value: '5' } });
+    expect(document.querySelector('form')!.parentElement!.classList.contains(FORM_RESERVED_HEIGHT)).toBe(true);
+    expect(screen.queryByRole('status')).toBeNull();
     expect(screen.queryByRole('checkbox', { name: /Применить ко всем/ })).toBeNull();
     submit();
     expect((await screen.findByRole('status')).textContent).toContain('сохранена');
