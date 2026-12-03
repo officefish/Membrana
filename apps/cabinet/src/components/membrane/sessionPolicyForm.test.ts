@@ -22,6 +22,7 @@ describe('sessionPolicyForm', () => {
   it('на сервер едут числа и четыре поля; черновик с ошибкой не собирается', () => {
     expect(toPolicy(draft({ enabled: true, durationMinutes: '45', binding: true }))).toEqual({ ...POLICY, enabled: true, durationMinutes: 45 });
     expect(toPolicy(draft({ selectionLimit: '0' }))).toBeNull();
+    expect(toPolicy(draft({ criterion: 'loudest-first' }))).toBeNull();
   });
 
   it('отказ сервера ложится у своего поля, прочие и неизвестные — в общий алерт', () => {
