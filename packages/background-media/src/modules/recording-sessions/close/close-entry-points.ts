@@ -6,7 +6,7 @@
  */
 type TickStep = (now: Date) => Promise<Record<string, number>>;
 
-const STEP_ORDER = ['select', 'folder'] as const;
+const STEP_ORDER = ['select', 'ring_plan', 'folder'] as const;
 const steps = new Map<(typeof STEP_ORDER)[number], TickStep>();
 export const bindCloseStep = (phase: (typeof STEP_ORDER)[number], step: TickStep | null): void => void (step ? steps.set(phase, step) : steps.delete(phase));
 export const bindCloseRunner = (step: TickStep | null): void => bindCloseStep('select', step);

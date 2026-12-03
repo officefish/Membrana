@@ -91,7 +91,7 @@ describe('словарь человека', () => {
 describe('GET current', () => {
   it('отдаёт коды и фразу; адресов, идентификаторов проб, номера задания, cleanupSeq и лиза в ответе нет', async () => {
     const view = await make([session({ seq: 1, id: 'older' }), session({ cleanupSeq: 7, releaseConfirmedAt: NOW })], [job()]).doors.current('dev-1', NOW);
-    expect(view).toEqual({ sessionId: S1, seq: 3, state: 'pause', pauseReason: 'close_failed', closeReason: 'duration', selectionMode: 'measured', startedAt: '2026-12-02T06:00:00.000Z', closedAt: '2026-12-02T10:00:00.000Z', message: 'Завершить сессию не удалось после нескольких попыток. Нажмите «Повторить». Записи отобраны по выбранному признаку.', canRetry: true, canDropUnplaced: false, job: { phase: 'select', status: 'dead_letter', attempt: 5, nextAttemptAt: null, outcomes: { ...OUTCOMES, refusal: { reason: 'decode-failed' } } } });
+    expect(view).toEqual({ sessionId: S1, seq: 3, state: 'pause', pauseReason: 'close_failed', closeReason: 'duration', selectionMode: 'measured', startedAt: '2026-12-02T06:00:00.000Z', closedAt: '2026-12-02T10:00:00.000Z', message: 'Завершить сессию не удалось после нескольких попыток. Нажмите «Повторить». Записи отобраны по выбранному признаку.', canRetry: true, canDropUnplaced: false, job: { phase: 'select', status: 'dead_letter', attempt: 5, nextAttemptAt: null, outcomes: { ...OUTCOMES, refusal: { reason: 'decode-failed' }, ring: null } } });
     expect(JSON.stringify(view)).not.toMatch(/sample-|blob\/|job-db-id|cleanupSeq|lease|storageRef|Ids|boom|folder|policySnapshot|releaseConfirmed/i);
   });
   it('сессий нет: «выключены» и «включены, но не открыта» — две разные формы', async () => {

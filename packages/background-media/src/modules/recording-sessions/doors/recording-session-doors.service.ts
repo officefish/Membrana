@@ -9,8 +9,9 @@ import type { AppConfig } from '../../../config/env.schema';
 import type { RecordingSession, RecordingSessionCloseJob } from '../../../prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import type { RetryPolicyJobStatus } from '../../downgrade-archive/purge-retry-policy';
-import { PAUSE_CLOSE_FAILED } from '../close/recording-session-close.runner';
+import { PAUSE_CLOSE_FAILED, PAUSE_LIVE_OFF } from '../close/recording-session-close.runner';
 import { PAUSE_AWAITING_RELEASE } from '../lifecycle/recording-session-lifecycle.service';
+import { publicRing, ringDryWords } from '../ring/ring-plan';
 import { NO_SESSION_WORDS, PAUSE_NO_SPACE, RESOLVE_WORDS, describeSession } from './session-words';
 const JOB_PENDING: RetryPolicyJobStatus = 'pending';
 const JOB_RETRY: RetryPolicyJobStatus = 'retry';
@@ -40,7 +41,7 @@ function publicOutcomes(raw: unknown) {
   const count = (v: unknown) => (typeof v === 'number' ? v : null);
   const counts = Object.fromEntries(OUTCOME_COUNTS.map((k) => [k, count(o[k])])) as Record<(typeof OUTCOME_COUNTS)[number], number | null>;
   const reason = (o.refusal as { reason?: unknown } | null)?.reason;
-  return { ...counts, selectionMode: typeof o.selectionMode === 'string' ? o.selectionMode : null, refusal: typeof reason === 'string' ? { reason } : null };
+  return { ...counts, selectionMode: typeof o.selectionMode === 'string' ? o.selectionMode : null, refusal: typeof reason === 'string' ? { reason } : null, ring: publicRing(raw) };
 }
 
 @Injectable()
@@ -68,7 +69,8 @@ export class RecordingSessionDoorsService {
       ...(s.selectionMode ? { selectionMode: s.selectionMode } : {}),
       startedAt: s.startedAt.toISOString(),
       ...(s.closedAt ? { closedAt: s.closedAt.toISOString() } : {}),
-      message,
+      // План кольца человек читает только в пробном режиме и только когда план посчитан.
+      message: [message, s.pauseReason === PAUSE_LIVE_OFF ? ringDryWords(publicRing(job?.outcomes)) : null].filter(Boolean).join(' '),
       canRetry: retryKind(s, job, now) !== null,
       // «Нет места» бывает только при живом переносе: ключ читается так же, как у исполнителя закрытия.
       canDropUnplaced: s.state === 'pause' && s.pauseReason === PAUSE_NO_SPACE && this.config.SESSION_PURGE_LIVE_ENABLED === true,
