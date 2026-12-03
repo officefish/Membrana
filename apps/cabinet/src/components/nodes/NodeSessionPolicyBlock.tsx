@@ -35,23 +35,30 @@ export function NodeSessionPolicyBlock({
   writer?: typeof setNodeSessionPolicy;
 }) {
   const [view, setView] = useState<NodeSessionPolicyRead | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [refusal, setRefusal] = useState<'binding_active' | 'node_not_paired' | null>(null);
+  /**
+   * Отказ и ошибка чтения хранятся ВМЕСТЕ с узлом и его связкой, к которым относятся: блок переживает
+   * смену узла без перемонтирования, а чужой отказ («прибор не связан») на другом узле — ложь.
+   */
+  const scope = `${nodeId}|${paired}`;
+  const [errorAt, setErrorAt] = useState<{ scope: string; text: string } | null>(null);
+  const [refusalAt, setRefusalAt] = useState<{ scope: string; reason: 'binding_active' | 'node_not_paired' } | null>(null);
+  const error = errorAt?.scope === scope ? errorAt.text : null;
+  const refusal = refusalAt?.scope === scope ? refusalAt.reason : null;
   /** Номер чтения: ответ пишется в состояние, только если после него не началось новое и блок жив. */
   const readSeq = useRef(0);
 
   const load = useCallback(async () => {
     const seq = ++readSeq.current;
     if (!paired) return;
-    setError(null);
+    setErrorAt(null);
     setView(null);
     try {
       const next = await reader(nodeId);
       if (seq === readSeq.current) setView(next);
     } catch (e) {
-      if (seq === readSeq.current) setError(e instanceof Error ? e.message : 'Политика сессий недоступна');
+      if (seq === readSeq.current) setErrorAt({ scope, text: e instanceof Error ? e.message : 'Политика сессий недоступна' });
     }
-  }, [nodeId, paired, reader]);
+  }, [nodeId, paired, reader, scope]);
 
   useEffect(() => {
     void load();
@@ -64,13 +71,13 @@ export function NodeSessionPolicyBlock({
     async (policy: SessionPolicyView) => {
       const outcome = await writer(nodeId, policy);
       if (!outcome.ok && (outcome.reason === 'binding_active' || outcome.reason === 'node_not_paired')) {
-        setRefusal(outcome.reason);
+        setRefusalAt({ scope, reason: outcome.reason });
         // Привязку включили, пока форма была открыта: перечитать, чтобы показать политику мембраны.
         if (outcome.reason === 'binding_active') void load();
       }
       return outcome;
     },
-    [load, nodeId, writer],
+    [load, nodeId, scope, writer],
   );
 
   let body;

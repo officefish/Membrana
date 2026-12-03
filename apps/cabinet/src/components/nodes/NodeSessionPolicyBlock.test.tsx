@@ -96,6 +96,39 @@ describe('NodeSessionPolicyBlock', () => {
     expect(fields()).toHaveLength(0);
   });
 
+  it('отказ и ошибка узла А не переживают смену узла на том же блоке', async () => {
+    const deny = (reason: string) => vi.fn(async (): Promise<SetSessionPolicyOutcome> => ({ ok: false, reason }));
+    const refuseOnA = async (ui: (nodeId: string) => JSX.Element) => {
+      const { rerender } = render(ui('n-1'));
+      fireEvent.change(await screen.findByLabelText(/записей/), { target: { value: '5' } });
+      submit();
+      return rerender;
+    };
+
+    const everPaired = vi.fn(async () => own({ enabled: true }));
+    let rerender = await refuseOnA((id) => <NodeSessionPolicyBlock nodeId={id} paired reader={everPaired} writer={deny('node_not_paired')} />);
+    expect(await screen.findByText(NODE_UNPAIRED_TEXT)).toBeTruthy();
+    rerender(<NodeSessionPolicyBlock nodeId="n-2" paired reader={everPaired} writer={deny('node_not_paired')} />);
+    expect(await screen.findByRole('switch')).toBeTruthy();
+    expect(screen.queryByText(NODE_UNPAIRED_TEXT)).toBeNull();
+    cleanup();
+
+    const boundAfterSave = vi.fn(async () => (boundAfterSave.mock.calls.length === 1 ? own({ enabled: true }) : shared));
+    rerender = await refuseOnA((id) => <NodeSessionPolicyBlock nodeId={id} paired reader={boundAfterSave} writer={deny('binding_active')} />);
+    expect((await screen.findByRole('alert')).textContent).toContain('не сохранены');
+    rerender(<NodeSessionPolicyBlock nodeId="n-2" paired reader={boundAfterSave} writer={deny('binding_active')} />);
+    expect(await screen.findByText(/Действует общая политика мембраны/)).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    cleanup();
+
+    const failsOnA = vi.fn(async (nodeId: string) => (nodeId === 'n-1' ? Promise.reject(new Error('сеть')) : own()));
+    rerender = render(<NodeSessionPolicyBlock nodeId="n-1" paired reader={failsOnA} />).rerender;
+    expect((await screen.findByRole('alert')).textContent).toContain('сеть');
+    rerender(<NodeSessionPolicyBlock nodeId="n-2" paired reader={failsOnA} />);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(await screen.findByRole('switch')).toBeTruthy();
+  });
+
   it('устаревшее чтение (узел сменился) в состояние не пишется', async () => {
     let releaseOld!: (view: NodeSessionPolicyRead) => void;
     const reader = vi.fn((nodeId: string) => (nodeId === 'n-1' ? new Promise<NodeSessionPolicyRead>((resolve) => (releaseOld = resolve)) : Promise.resolve(own())));
