@@ -1,13 +1,12 @@
 /**
- * Зубы вытеснения папки кольцом под боевым ключом (#2736 r1b, часть 2; M4 К5, К6, К8, К9). Prisma — подставная память:
- * условия `where` исполняются, транзакция откатывает записанное, лиз, путь отказа, план и пометка — НАСТОЯЩИЕ.
- * Замок строк (`FOR UPDATE`) на памяти НЕ исполняется: порт подменён чтением тех же строк, а «гонка» — правкой таблицы
- * в момент взятия замка. Сама блокировка против настоящей базы зубом не покрыта. Порчи, проверенные красным, — в описании PR.
+ * Зубы вытеснения папки кольцом под боевым ключом (#2736 r1b, часть 2; M4 К5, К6, К8, К9). Prisma — подставная память: условия `where` исполняются, транзакция откатывает записанное, лиз, путь отказа, план и пометка — НАСТОЯЩИЕ.
+ * Замок строк (`FOR UPDATE`) на памяти НЕ исполняется: порт подменён чтением тех же строк, а «гонка» — правкой таблицы в момент взятия замка. Сама блокировка против настоящей базы зубом не покрыта. Порчи, проверенные красным, — в описании PR.
  */
 import 'reflect-metadata';
 
 import { describe, expect, it, vi } from 'vitest';
 
+import { RecordingSessionDoorsService } from '../doors/recording-session-doors.service';
 import { RecordingSessionLifecycleService } from '../lifecycle/recording-session-lifecycle.service';
 import { evictSessionFolder, type LockedSample } from './ring-evict';
 import { RingPhase } from './ring.phase';
@@ -113,7 +112,6 @@ describe('фаза ring под боевым ключом', () => {
     expect([m.samples.length, !!find(m.collections, 'session-v1'), m.blobs.removeWithProof.mock.calls.length]).toEqual([6, true, 0]);
     expect(m.jobs[0]).toMatchObject({ phase: 'ring', status: 'retry', attempt: 1, lastError: 'ring_failed:RingSnapshotMismatch', leaseUntil: null });
     await m.phase.runRingPhase(new Date(NOW.getTime() + 2 * 3_600_000));
-    // Снимок обновлён: в папке осталась одна `x1`; её файл держит копия в наборе человека — файл не трогается.
     expect([m.inFolder('session-v1'), m.inFolder('mine').sort(), m.blobs.removeWithProof.mock.calls.length]).toEqual([[], ['copy', 'u1', 'x2'], 0]);
     expect(m.evictions).toMatchObject([{ sampleIds: ['x1'], status: 'succeeded', outcomes: { 'blob/x1': { action: 'still_referenced' } } }]);
   });
@@ -122,7 +120,6 @@ describe('фаза ring под боевым ключом', () => {
     const m = make({ fileAction: 'failed' });
     await m.phase.runRingPhase(NOW);
     expect([m.jobs[0]!.phase, m.inFolder('session-v1'), m.evictions[0]!.status, m.evictions[0]!.attempt]).toEqual(['move', [], 'retry', 1]);
-    // Сбой между строками и файлами: строки сняты, строка вытеснения открыта. Следующее закрытие добирает долг, строк не трогая.
     const again = make({ fileAction: 'already_absent' });
     again.samples.splice(1, 3);
     Object.assign(find(again.sessions, 'v1')!, { folderEvictedAt: T(550) });
@@ -163,9 +160,14 @@ describe('фаза ring под боевым ключом', () => {
     expect([m.samples.length, !!find(m.samples, 'x2'), !!find(m.collections, 'session-v1'), find(m.sessions, 'v1')!.folderEvictedAt]).toEqual([5, true, true, null]);
   });
 
-  it('отказ снятия строк после исчерпания повторов — пауза «закрытие не удалось», ничего не удалено', async () => {
-    const m = make({ job: { status: 'retry', attempt: 4 }, atLock: () => { throw new TypeError('lock timeout at /secret'); } });
+  it('отказ снятия строк после исчерпания повторов под паузой «нет места» — «закрытие не удалось» вместе с dead_letter, ничего не удалено; «Повторить» запускает заново', async () => {
+    const ID = '11111111-1111-4111-8111-111111111111';
+    const m = make({ job: { sessionId: ID, status: 'retry', attempt: 4 }, atLock: () => { throw new TypeError('lock timeout at /secret'); } });
+    Object.assign(m.sessions[0]!, { id: ID, pauseReason: 'no_space' });
     await m.phase.runRingPhase(NOW);
     expect([m.jobs[0]!.status, m.jobs[0]!.attempt, m.jobs[0]!.lastError, m.sessions[0]!.pauseReason, m.samples.length]).toEqual(['dead_letter', 5, 'ring_failed:TypeError', 'close_failed', 5]);
+    m.prisma.recordingSession.findFirst.mockResolvedValueOnce({ ...m.sessions[0], closeJob: { ...m.jobs[0] } });
+    expect(await new RecordingSessionDoorsService(m.prisma as never, { SESSION_PURGE_LIVE_ENABLED: true }).resolve('dev', ID, 'retry', NOW)).toMatchObject({ ok: true, effect: 'restarted' });
+    expect([m.sessions[0]!.pauseReason, m.jobs[0]!.phase, m.jobs[0]!.status, m.jobs[0]!.attempt]).toEqual(['awaiting_release', 'ring', 'pending', 0]);
   });
 });

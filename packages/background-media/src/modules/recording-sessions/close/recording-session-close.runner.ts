@@ -33,6 +33,7 @@ export const CLOSE_PHASE_AFTER_SELECT = 'folder';
 export const CLOSE_JOB_WAITING_LIVE = 'waiting_live';
 export const PAUSE_LIVE_OFF = 'live_off';
 export const PAUSE_CLOSE_FAILED = 'close_failed';
+export const PAUSE_NO_SPACE = 'no_space'; // «нет места» (П10): ставит фаза кольца; живёт здесь — путь отказа обязан выводить и из неё
 const JOB_DEAD_LETTER: RetryPolicyJobStatus = 'dead_letter';
 /** В задание — только класс ошибки (как `errorSummary` уборщика): текст ошибки может нести путь файла. */
 export const closeErrorCode = (error: unknown, phase: string = CLOSE_PHASE_SELECT): string => `${phase}_failed:${error instanceof Error ? error.name : 'unknown'}`.slice(0, 200);
@@ -44,7 +45,7 @@ export async function failCloseJob(prisma: Pick<PrismaService, '$transaction'>, 
   // Одна транзакция: «задание исчерпано» и «пауза — закрытие не удалось» пишутся вместе или не пишутся вовсе.
   await prisma.$transaction(async (tx) => {
     const { count } = await tx.recordingSessionCloseJob.updateMany({ where: { id: job.id, phase }, data: { attempt: next.attempt, status: next.status, nextAttemptAt: next.nextAttemptAt, lastError: code, leaseUntil: null } });
-    const awaiting = { id: job.sessionId, state: 'pause' as const, pauseReason: PAUSE_AWAITING_RELEASE };
+    const awaiting = { id: job.sessionId, state: 'pause' as const, OR: [{ pauseReason: PAUSE_AWAITING_RELEASE }, { pauseReason: PAUSE_NO_SPACE }] };
     if (count === 1 && next.status === JOB_DEAD_LETTER) await tx.recordingSession.updateMany({ where: awaiting, data: { pauseReason: PAUSE_CLOSE_FAILED } });
   });
   return next;
