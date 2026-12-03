@@ -14,17 +14,21 @@ import { PAUSE_AWAITING_RELEASE } from '../lifecycle/recording-session-lifecycle
 import { NO_SESSION_WORDS, PAUSE_NO_SPACE, RESOLVE_WORDS, describeSession } from './session-words';
 const JOB_PENDING: RetryPolicyJobStatus = 'pending';
 const JOB_RETRY: RetryPolicyJobStatus = 'retry';
+const JOB_DEAD_LETTER: RetryPolicyJobStatus = 'dead_letter';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const OUTCOME_COUNTS = ['selected', 'pinned', 'remainder', 'measureSkipped', 'roundsUnordered'] as const;
 export type ResolveRefusal = 'unknown_session' | 'wrong_state' | 'action_not_applicable' | 'invalid_action';
 export type ResolveAnswer = { ok: true; effect: 'restarted' | 'backoff_cleared'; message: string } | { ok: false; reason: ResolveRefusal; message: string };
 type JobRow = Pick<RecordingSessionCloseJob, 'phase' | 'status' | 'attempt' | 'nextAttemptAt' | 'outcomes'>;
 const refuse = (reason: ResolveRefusal): ResolveAnswer => ({ ok: false, reason, message: RESOLVE_WORDS[reason] });
+/** Застрявшая пара: пауза ещё «ждёт освобождения», а задание уже исчерпало попытки — исполнитель её не возьмёт. */
+const isStranded = (session: Pick<RecordingSession, 'state' | 'pauseReason'>, job: Pick<JobRow, 'status'> | null): boolean =>
+  session.state === 'pause' && session.pauseReason === PAUSE_AWAITING_RELEASE && job?.status === JOB_DEAD_LETTER;
 
 /** Что сделает `retry`: заново запустит закрытие, снимет ожидание часа, либо ничего (`null`). */
 export function retryKind(session: Pick<RecordingSession, 'state' | 'pauseReason'>, job: JobRow | null, now: Date): 'restart' | 'skip_backoff' | null {
   if (session.state !== 'pause') return null;
-  if (session.pauseReason === PAUSE_CLOSE_FAILED) return 'restart';
+  if (session.pauseReason === PAUSE_CLOSE_FAILED || isStranded(session, job)) return 'restart';
   const waiting = job?.status === JOB_RETRY && job.nextAttemptAt !== null && job.nextAttemptAt.getTime() > now.getTime();
   return session.pauseReason === PAUSE_AWAITING_RELEASE && waiting ? 'skip_backoff' : null;
 }
@@ -51,9 +55,10 @@ export class RecordingSessionDoorsService {
       const sessionsEnabled = device?.sessionPolicyEnabled === true;
       return { sessionId: null, sessionsEnabled, message: NO_SESSION_WORDS[sessionsEnabled ? 'enabled' : 'disabled'], canRetry: false, canDropUnplaced: false };
     }
-    const { message, unknown } = describeSession(s);
-    if (unknown.length > 0) this.logger.warn({ sessionId: s.id, unknown }, 'recording-sessions doors: code without a human sentence');
     const job = s.closeJob;
+    // Застрявшей паре человек читает фразу «не удалось… Повторить», а не «ничего делать не нужно».
+    const { message, unknown } = describeSession(isStranded(s, job) ? { ...s, pauseReason: PAUSE_CLOSE_FAILED } : s);
+    if (unknown.length > 0) this.logger.warn({ sessionId: s.id, unknown }, 'recording-sessions doors: code without a human sentence');
     return {
       sessionId: s.id,
       seq: s.seq,
@@ -80,10 +85,13 @@ export class RecordingSessionDoorsService {
     const kind = retryKind(s, s.closeJob, now);
     if (kind === 'restart') {
       const done = await this.prisma.$transaction(async (tx) => {
+        const reset = { attempt: 0, nextAttemptAt: null, status: JOB_PENDING, lastError: null };
+        // Застрявшая пара: пауза уже «ждёт освобождения», ворота — условная запись ЗАДАНИЯ «попытки исчерпаны».
+        if (s.pauseReason === PAUSE_AWAITING_RELEASE) return (await tx.recordingSessionCloseJob.updateMany({ where: { sessionId: s.id, status: JOB_DEAD_LETTER }, data: reset })).count === 1;
         // Ворота — условная запись сессии: второй одинаковый повтор условие уже не пройдёт.
         const gate = await tx.recordingSession.updateMany({ where: { id: s.id, deviceId, state: 'pause', pauseReason: PAUSE_CLOSE_FAILED }, data: { pauseReason: PAUSE_AWAITING_RELEASE } });
         if (gate.count !== 1) return false;
-        await tx.recordingSessionCloseJob.updateMany({ where: { sessionId: s.id }, data: { attempt: 0, nextAttemptAt: null, status: JOB_PENDING, lastError: null } });
+        await tx.recordingSessionCloseJob.updateMany({ where: { sessionId: s.id }, data: reset });
         return true;
       });
       return done ? { ok: true, effect: 'restarted', message: RESOLVE_WORDS.restarted } : refuse('wrong_state');

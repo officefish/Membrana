@@ -14,12 +14,12 @@ import { BlobStorageService } from '../../../blob/blob-storage.service';
 import { APP_CONFIG } from '../../../config/config.tokens';
 import type { AppConfig } from '../../../config/env.schema';
 import { BUFFER_COLLECTION_ID } from '../../../lib/collection-ids';
-import type { RecordingSession } from '../../../prisma/client';
+import type { RecordingSession, RecordingSessionCloseJob } from '../../../prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { prismaSampleReader } from '../../collections/first-wave.registrar';
 import { decideAfterAttempt, isDue, type RetryPolicyJobStatus } from '../../downgrade-archive/purge-retry-policy';
 import { buildRankedOrder, measuredSetOf } from '../../downgrade-archive/ranked-order';
-import { PAUSE_AWAITING_RELEASE, RecordingSessionLifecycleService, type SessionPolicySnapshot } from '../lifecycle/recording-session-lifecycle.service';
+import { CLOSE_JOB_LEASE_MS, PAUSE_AWAITING_RELEASE, RecordingSessionLifecycleService, type SessionPolicySnapshot } from '../lifecycle/recording-session-lifecycle.service';
 import { bindCloseRunner } from './close-entry-points';
 import { pickSelection, remainderOf, splitSessionBuffer } from './session-close-plan';
 
@@ -33,6 +33,9 @@ export const CLOSE_PHASE_AFTER_SELECT = 'folder';
 export const CLOSE_JOB_WAITING_LIVE = 'waiting_live';
 export const PAUSE_LIVE_OFF = 'live_off';
 export const PAUSE_CLOSE_FAILED = 'close_failed';
+const JOB_DEAD_LETTER: RetryPolicyJobStatus = 'dead_letter';
+/** В задание — только класс ошибки (как `errorSummary` уборщика): текст ошибки может нести путь файла. */
+export const closeErrorCode = (error: unknown): string => `select_failed:${error instanceof Error ? error.name : 'unknown'}`.slice(0, 200);
 
 @Injectable()
 export class RecordingSessionCloseRunner implements OnModuleInit {
@@ -63,10 +66,27 @@ export class RecordingSessionCloseRunner implements OnModuleInit {
   }
 
   private async runOne(session: RecordingSession, now: Date): Promise<number> {
-    const job = await this.prisma.recordingSessionCloseJob.findUnique({ where: { sessionId: session.id } });
-    // Задание за начальной фазой, не в свой срок или с исчерпанными попытками — no-op без единой записи.
-    if (!job || job.phase !== CLOSE_PHASE_SELECT || !isDue({ status: job.status as RetryPolicyJobStatus, attempt: job.attempt, nextAttemptAt: job.nextAttemptAt }, now)) return 0;
+    const awaiting = { id: session.id, state: 'pause' as const, pauseReason: PAUSE_AWAITING_RELEASE };
+    const read = () => this.prisma.recordingSessionCloseJob.findUnique({ where: { sessionId: session.id } });
+    const due = (j: RecordingSessionCloseJob) => isDue({ status: j.status as RetryPolicyJobStatus, attempt: j.attempt, nextAttemptAt: j.nextAttemptAt }, now);
+    // Пара «пауза ждёт освобождения + задание исчерпало попытки» выхода не имеет: лечим паузу, а не молчим.
+    const heal = () => this.prisma.recordingSession.updateMany({ where: awaiting, data: { pauseReason: PAUSE_CLOSE_FAILED } });
+    const seen = await read();
+    if (!seen || seen.phase !== CLOSE_PHASE_SELECT) return 0;
+    if (seen.status === JOB_DEAD_LETTER) {
+      await heal();
+      return 0;
+    }
+    // Задание не в свой срок — no-op без единой записи.
+    if (!due(seen)) return 0;
     if (!(await this.lifecycle.claimCloseJob(session.id, now))) return 0;
+    // Копия до лиза могла устареть (сосед успел отказать и снять лиз): счёт попыток и срок — только из строки ПОД лизом.
+    const job = await read();
+    if (!job || job.phase !== CLOSE_PHASE_SELECT || !due(job)) {
+      await this.prisma.recordingSessionCloseJob.updateMany({ where: { sessionId: session.id, leaseUntil: new Date(now.getTime() + CLOSE_JOB_LEASE_MS) }, data: { leaseUntil: null } });
+      if (job?.phase === CLOSE_PHASE_SELECT && job.status === JOB_DEAD_LETTER) await heal();
+      return 0;
+    }
     const stillSelect = { id: job.id, phase: CLOSE_PHASE_SELECT };
     try {
       const plan = await this.select(session);
@@ -75,13 +95,16 @@ export class RecordingSessionCloseRunner implements OnModuleInit {
         const data = { ...plan.job, phase: CLOSE_PHASE_AFTER_SELECT, status: live ? 'pending' : CLOSE_JOB_WAITING_LIVE, lastError: null, nextAttemptAt: null, leaseUntil: null };
         if ((await tx.recordingSessionCloseJob.updateMany({ where: stillSelect, data })).count !== 1) return;
         const pauseReason = live ? PAUSE_AWAITING_RELEASE : PAUSE_LIVE_OFF;
-        await tx.recordingSession.updateMany({ where: { id: session.id, state: 'pause', pauseReason: PAUSE_AWAITING_RELEASE }, data: { selectionMode: plan.selectionMode, pauseReason } });
+        await tx.recordingSession.updateMany({ where: awaiting, data: { selectionMode: plan.selectionMode, pauseReason } });
       });
     } catch (error) {
-      const code = error instanceof Error ? `${error.name}: ${error.message}`.slice(0, 200) : 'unknown';
+      const code = closeErrorCode(error);
       const next = decideAfterAttempt(job, [{ action: 'failed', error: code }], now);
-      await this.prisma.recordingSessionCloseJob.updateMany({ where: stillSelect, data: { attempt: next.attempt, status: next.status, nextAttemptAt: next.nextAttemptAt, lastError: code, leaseUntil: null } });
-      if (next.status === 'dead_letter') await this.prisma.recordingSession.updateMany({ where: { id: session.id, state: 'pause', pauseReason: PAUSE_AWAITING_RELEASE }, data: { pauseReason: PAUSE_CLOSE_FAILED } });
+      // Одна транзакция: «задание исчерпано» и «пауза — закрытие не удалось» пишутся вместе или не пишутся вовсе.
+      await this.prisma.$transaction(async (tx) => {
+        const { count } = await tx.recordingSessionCloseJob.updateMany({ where: stillSelect, data: { attempt: next.attempt, status: next.status, nextAttemptAt: next.nextAttemptAt, lastError: code, leaseUntil: null } });
+        if (count === 1 && next.status === JOB_DEAD_LETTER) await tx.recordingSession.updateMany({ where: awaiting, data: { pauseReason: PAUSE_CLOSE_FAILED } });
+      });
       this.logger.warn({ sessionId: session.id, attempt: next.attempt, status: next.status }, 'recording-sessions close: select failed');
     }
     return 1;
@@ -95,7 +118,7 @@ export class RecordingSessionCloseRunner implements OnModuleInit {
     const limit = policy?.selectionLimit;
     const criterion = policy?.criterion ?? '';
     if (!closedAt) throw new Error('у сессии в паузе нет границы closedAt');
-    if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 0 || !handlers.isChartListCriterion(criterion)) throw new Error('снимок политики сессии не читается: объём или критерий');
+    if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || !handlers.isChartListCriterion(criterion)) throw new Error('снимок политики сессии не читается: объём или критерий');
     const previous = await this.prisma.recordingSession.findFirst({ where: { deviceId, seq: { lt: session.seq } }, orderBy: { seq: 'desc' }, select: { closedAt: true } });
     const where = { deviceId, collectionId: BUFFER_COLLECTION_ID, createdAt: { lte: closedAt } };
     const rows = await this.prisma.sample.findMany({ where, select: { id: true, createdAt: true, storageRef: true, notes: true, label: true }, orderBy: { id: 'asc' } });

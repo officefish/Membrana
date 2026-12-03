@@ -7,6 +7,8 @@
  * снять проверку фазы задания → «повтор тика — no-op»; ключ всегда включён → «live_off / waiting_live»;
  * помеченные только из окна → «помеченная до включения — в помеченных»; звать измеритель и на пустом наборе →
  * оба зуба «пустой набор кандидатов»; положить в строку остатка `createdAt` → «форма снимка остатка».
+ * Проверочный проход (порчи и их красные зубы — в описании PR): отказ без транзакции, лечение пары выключено,
+ * объём `0` принят, запись сессии после проигранной гонки, счёт попыток из копии до лиза, текст ошибки в задании.
  */
 import 'reflect-metadata';
 
@@ -80,11 +82,21 @@ function make(o: { sessions: Row[]; jobs: Row[]; samples: Row[]; live?: boolean 
   const noWrite = () => ({ create: vi.fn(), createMany: vi.fn(), update: vi.fn(), updateMany: vi.fn(), upsert: vi.fn(), delete: vi.fn(), deleteMany: vi.fn() });
   const [sampleWriters, collection] = [noWrite(), noWrite()];
   const sample = { ...sampleWriters, findMany: table(o.samples).findMany };
-  const prisma = { recordingSession: table(o.sessions), recordingSessionCloseJob: table(o.jobs), sample, collection, device: { findMany: vi.fn(async () => []) }, $transaction: (fn: (tx: unknown) => unknown) => fn(prisma) };
+  // Транзакция как у базы: отказ внутри откатывает всё, что она успела записать в сессии и задания.
+  const $transaction = vi.fn(async (fn: (tx: unknown) => unknown) => {
+    const before = [o.sessions, o.jobs].map((rows) => rows.map((r) => ({ ...r })));
+    try {
+      return await fn(prisma);
+    } catch (error) {
+      [o.sessions, o.jobs].forEach((rows, t) => rows.forEach((r, i) => Object.assign(r, before[t]![i])));
+      throw error;
+    }
+  });
+  const prisma = { recordingSession: table(o.sessions), recordingSessionCloseJob: table(o.jobs), sample, collection, device: { findMany: vi.fn(async () => []) }, $transaction };
   const lifecycle = new RecordingSessionLifecycleService(prisma as never);
   const runner = new RecordingSessionCloseRunner(prisma as never, {} as never, lifecycle, { SESSION_PURGE_LIVE_ENABLED: o.live === true });
   const sampleWrites = () => [...Object.values(sampleWriters), ...Object.values(collection)].reduce((n, f) => n + f.mock.calls.length, 0);
-  return { runner, lifecycle, sampleWrites, ...o };
+  return { runner, lifecycle, sampleWrites, prisma, ...o };
 }
 
 afterEach(() => {
@@ -200,7 +212,7 @@ describe('исполнитель: ключ, повтор тика, отказ', 
     const w = make({ sessions, jobs: [job('bad'), job('good'), job('held', { leaseUntil: T(95) })], samples });
     expect(await w.runner.runPendingCloseJobs(NOW)).toEqual({ jobsRun: 2 });
     expect(w.jobs[0]).toMatchObject({ phase: 'select', status: 'retry', attempt: 1, leaseUntil: null, nextAttemptAt: new Date(NOW.getTime() + 3_600_000), selectedIds: [] });
-    expect(w.jobs[0]!.lastError).toContain('blob unreadable');
+    expect(w.jobs[0]!.lastError).toBe('select_failed:Error');
     expect(w.sessions[0]).toMatchObject({ pauseReason: 'awaiting_release', selectionMode: null });
     expect(w.jobs[1]).toMatchObject({ phase: 'folder', selectedIds: ['ok'] });
     expect(w.jobs[2]).toMatchObject({ phase: 'select', attempt: 0, leaseUntil: T(95) });
@@ -214,6 +226,75 @@ describe('исполнитель: ключ, повтор тика, отказ', 
     expect(w.jobs[0]).toMatchObject({ phase: 'select', status: 'dead_letter', attempt: 5, nextAttemptAt: null, leaseUntil: null });
     expect(w.sessions[0]).toMatchObject({ state: 'pause', pauseReason: 'close_failed' });
     expect([await w.runner.runPendingCloseJobs(T(900)), w.sampleWrites()]).toEqual([{ jobsRun: 0 }, 0]);
+  });
+});
+
+describe('исполнитель: проверочный проход (#2736)', () => {
+  const lastTry = { status: 'retry', attempt: 4, nextAttemptAt: T(80) };
+
+  it('исчерпание: запись паузы упала после «dead_letter» — не записано ничего; следующий прогон доводит обе записи', async () => {
+    const w = make({ sessions: [sess('bad', 1)], jobs: [job('bad', lastTry)], samples: [smp('boom', T(5))] });
+    w.prisma.recordingSession.updateMany.mockImplementationOnce(async () => Promise.reject(new Error('db gone')));
+    expect(await w.runner.runPendingCloseJobs(NOW)).toEqual({ jobsRun: 0 });
+    expect(w.jobs[0]).toMatchObject({ ...lastTry, phase: 'select', lastError: null });
+    expect(w.sessions[0]!.pauseReason).toBe('awaiting_release');
+    expect(await w.runner.runPendingCloseJobs(T(101))).toEqual({ jobsRun: 1 }); // лиз упавшей попытки истёк
+    expect([w.jobs[0]!.status, w.jobs[0]!.attempt, w.sessions[0]!.pauseReason]).toEqual(['dead_letter', 5, 'close_failed']);
+  });
+
+  it('застрявшая пара «ждёт освобождения + dead_letter» лечится следующим прогоном: пауза «закрытие не удалось», задание не тронуто', async () => {
+    const dead = { status: 'dead_letter', attempt: 5, lastError: 'select_failed:Error' };
+    const w = make({ sessions: [sess('stuck', 1)], jobs: [job('stuck', dead)], samples: [smp('a', T(5))] });
+    expect(await w.runner.runPendingCloseJobs(NOW)).toEqual({ jobsRun: 0 });
+    expect(w.sessions[0]).toMatchObject({ state: 'pause', pauseReason: 'close_failed', selectionMode: null });
+    expect([w.jobs[0], measure.calls]).toEqual([job('stuck', dead), []]);
+  });
+
+  it.each([
+    ['closedAt пуст', { closedAt: null }],
+    ...[undefined, 0, -1, Number.NaN, '2', 1.5].map((selectionLimit) => [`объём ${String(selectionLimit)}`, { policySnapshot: { ...POLICY, selectionLimit } }] as [string, Row]),
+    ['критерий вне словаря', { policySnapshot: { ...POLICY, criterion: 'loudest' } }],
+    ['снимка политики нет', { policySnapshot: null }],
+  ])('нечитаемая сессия (%s) — отказ задания обычным путём, выборка не пишется', async (_name, over) => {
+    measure.loud = { a: 5, b: 9 };
+    const w = make({ sessions: [sess('s1', 1, over)], jobs: [job('s1')], samples: [smp('a', T(10)), smp('b', T(20))] });
+    expect(await w.runner.runPendingCloseJobs(NOW)).toEqual({ jobsRun: 1 });
+    expect(w.jobs[0]).toEqual(job('s1', { status: 'retry', attempt: 1, nextAttemptAt: new Date(NOW.getTime() + 3_600_000), lastError: 'select_failed:Error' }));
+    expect([w.sessions[0]!.pauseReason, w.sessions[0]!.selectionMode, measure.calls]).toEqual(['awaiting_release', null, []]);
+  });
+
+  it('проигранная гонка после расчёта плана: задание уже не в начальной фазе — ни выборка, ни сессия не пишутся', async () => {
+    measure.loud = { a: 5 };
+    const w = make({ sessions: [sess('s1', 1)], jobs: [job('s1')], samples: [smp('a', T(10))] });
+    const read = w.prisma.sample.findMany.getMockImplementation()!;
+    w.prisma.sample.findMany.mockImplementationOnce(async (args) => {
+      Object.assign(w.jobs[0]!, { phase: 'folder', status: 'waiting_live', selectedIds: ['theirs'] }); // сосед записал свой план
+      return read(args);
+    });
+    expect(await w.runner.runPendingCloseJobs(NOW)).toEqual({ jobsRun: 1 });
+    expect(w.jobs[0]).toMatchObject({ phase: 'folder', selectedIds: ['theirs'], outcomes: null });
+    expect(w.sessions[0]).toMatchObject({ pauseReason: 'awaiting_release', selectionMode: null });
+  });
+
+  it('устаревшая копия задания: срок повтора соседа не игнорируется, а счёт попыток идёт от строки под лизом', async () => {
+    const stale = job('bad'); // прочитано до лиза: pending, attempt 0
+    const waiting = make({ sessions: [sess('bad', 1)], jobs: [job('bad', { status: 'retry', attempt: 2, nextAttemptAt: T(150) })], samples: [smp('boom', T(5))] });
+    waiting.prisma.recordingSessionCloseJob.findUnique.mockImplementationOnce(async () => stale);
+    expect(await waiting.runner.runPendingCloseJobs(NOW)).toEqual({ jobsRun: 0 });
+    expect([waiting.jobs[0], measure.calls]).toEqual([job('bad', { status: 'retry', attempt: 2, nextAttemptAt: T(150) }), []]); // и лиз возвращён
+
+    const due = make({ sessions: [sess('bad', 1)], jobs: [job('bad', { status: 'retry', attempt: 2, nextAttemptAt: T(80) })], samples: [smp('boom', T(5))] });
+    due.prisma.recordingSessionCloseJob.findUnique.mockImplementationOnce(async () => stale);
+    expect(await due.runner.runPendingCloseJobs(NOW)).toEqual({ jobsRun: 1 });
+    expect(due.jobs[0]).toMatchObject({ status: 'retry', attempt: 3, nextAttemptAt: new Date(NOW.getTime() + 4 * 3_600_000) });
+  });
+
+  it('причина отказа хранится без текста ошибки: путь файла из сообщения в задание не попадает', async () => {
+    const w = make({ sessions: [sess('s1', 1)], jobs: [job('s1')], samples: [smp('a', T(10))] });
+    w.prisma.sample.findMany.mockImplementationOnce(async () => Promise.reject(new TypeError("ENOENT: no such file, open '/data/blobs/dev/a.wav'")));
+    await w.runner.runPendingCloseJobs(NOW);
+    expect(w.jobs[0]!.lastError).toBe('select_failed:TypeError');
+    expect(JSON.stringify(w.jobs)).not.toMatch(/blobs|\.wav|ENOENT/);
   });
 });
 

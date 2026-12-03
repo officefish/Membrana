@@ -36,7 +36,8 @@ function make(sessions: Row[] = [], jobs: Row[] = [], sessionPolicyEnabled = fal
     findFirst: async ({ where, orderBy }: { where: Row; orderBy?: Row }) => {
       const [key, dir] = Object.entries(orderBy ?? { seq: 'desc' })[0] as [string, string];
       const row = rows.filter((r) => hit(r, where)).sort((a, b) => ((b[key] as number) - (a[key] as number)) * (dir === 'desc' ? 1 : -1))[0];
-      return row ? { ...row, closeJob: jobs.find((j) => j.sessionId === row.id) ?? null } : null;
+      const closeJob = jobs.find((j) => j.sessionId === row?.id);
+      return row ? { ...row, closeJob: closeJob ? { ...closeJob } : null } : null; // чтение — снимок, а не ссылка на строку
     },
     updateMany: async ({ where, data }: { where: Row; data: Row }) => {
       writes += 1;
@@ -122,6 +123,14 @@ describe('POST resolve', () => {
     expect(await m.retry()).toEqual({ ok: true, effect: 'backoff_cleared', message: RESOLVE_WORDS.backoff_cleared });
     expect([m.jobs[0], m.sessions[0], m.writes()]).toEqual([job({ ...waiting, nextAttemptAt: null }), session({ pauseReason: 'awaiting_release' }), 1]);
   });
+  it('застрявшая пара «ждёт освобождения + dead_letter»: canRetry и фраза «Повторить»; retry сбрасывает задание, второй такой же — wrong_state', async () => {
+    const m = make([session({ pauseReason: 'awaiting_release' })], [job()]);
+    expect(await m.doors.current('dev-1', NOW)).toMatchObject({ pauseReason: 'awaiting_release', canRetry: true, message: 'Завершить сессию не удалось после нескольких попыток. Нажмите «Повторить». Записи отобраны по выбранному признаку.' });
+    const both = await Promise.all([m.retry(), m.retry()]); // оба прочитали dead_letter; ворота задания пропускают одного
+    expect(both).toEqual([{ ok: true, effect: 'restarted', message: RESOLVE_WORDS.restarted }, { ok: false, reason: 'wrong_state', message: RESOLVE_WORDS.wrong_state }]);
+    expect([m.jobs[0], m.sessions[0], m.writes()]).toEqual([job({ attempt: 0, nextAttemptAt: null, status: 'pending', lastError: null }), session({ pauseReason: 'awaiting_release' }), 2]);
+    expect(await m.doors.current('dev-1', NOW)).toMatchObject({ canRetry: false, message: expect.stringContaining('Ничего делать не нужно.') });
+  });
   it('drop_unplaced в сухом ходе — всегда action_not_applicable и ни одной записи', async () => {
     for (const [pauseReason, live] of PAUSE_REASONS.flatMap((p) => [[p, false], [p, true]] as const)) {
       const m = make([session({ pauseReason })], [job()], false, live);
@@ -161,5 +170,9 @@ describe('/quota: источник sessionCleanup', () => {
     const confirmed = [session({ id: 'a', cleanupSeq: 2, releaseConfirmedAt: new Date(0) }), session({ id: 'b', cleanupSeq: 5, releaseConfirmedAt: NOW }), session({ id: 'c' }), session({ id: 'foreign', deviceId: 'dev-2', cleanupSeq: 9, releaseConfirmedAt: NOW })];
     expect(await quota(confirmed)).toEqual({ ...bare, sessionCleanup: { seq: 5, sessionId: 'b', confirmedAt: NOW.toISOString() } });
     expect(Reflect.getMetadata('providers', DevicesModule)).toContain(SessionCleanupSource);
+  });
+  it('номер очистки без отметки подтверждения — порча строки: признак null, /quota не падает', async () => {
+    expect((await quota([session({ cleanupSeq: 4, releaseConfirmedAt: null })])).sessionCleanup).toBeNull();
+    expect((await quota([session({ id: 'ok', cleanupSeq: 2, releaseConfirmedAt: NOW }), session({ cleanupSeq: 4, releaseConfirmedAt: null })])).sessionCleanup).toBeNull(); // старший номер решает, младший его не подменяет
   });
 });
