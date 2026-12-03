@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-02",
+  "date": "2026-12-03",
   "findings": [
     {
       "pkg": "@babel/core",
@@ -1123,13 +1123,6 @@
     },
     {
       "pkg": "music-metadata",
-      "id": "1241693",
-      "severity": "moderate",
-      "issue": "music-metadata: ID3v2 tag size not validated before allocation, causing memory exhaustion DoS",
-      "url": "https://github.com/advisories/GHSA-jjpr-9cvf-cq55"
-    },
-    {
-      "pkg": "music-metadata",
       "id": "1241694",
       "severity": "moderate",
       "issue": "music-metadata: EBML parser trusts element lengths, allowing memory exhaustion or process abort",
@@ -1148,6 +1141,13 @@
       "severity": "moderate",
       "issue": "music-metadata: Uncontrolled memory allocation in APEv2 parser",
       "url": "https://github.com/advisories/GHSA-53v6-4h7p-p4gj"
+    },
+    {
+      "pkg": "music-metadata",
+      "id": "1251311",
+      "severity": "moderate",
+      "issue": "music-metadata: ID3v2 tag size not validated before allocation, causing memory exhaustion DoS",
+      "url": "https://github.com/advisories/GHSA-jjpr-9cvf-cq55"
     },
     {
       "pkg": "nanoid",
@@ -1393,6 +1393,20 @@
       "severity": "high",
       "issue": "node-tar: Non-finite PAX size (Infinity) bypasses validation, causing extraction entry loss and an uncaught exception when re-packing",
       "url": "https://github.com/advisories/GHSA-ph3c-p786-j4rp"
+    },
+    {
+      "pkg": "tar",
+      "id": "1251319",
+      "severity": "high",
+      "issue": "node-tar PathReservations.getDirs() quadratic memory amplification via unbounded symlink linkpath depth — uncatchable OOM process kill",
+      "url": "https://github.com/advisories/GHSA-xm6h-2993-3ch9"
+    },
+    {
+      "pkg": "tar",
+      "id": "1251320",
+      "severity": "high",
+      "issue": "node-tar: Decompression within the ratio limit is buffered in memory without backpressure, and zero-size entries queue without bound",
+      "url": "https://github.com/advisories/GHSA-9hmx-4f52-v64x"
     },
     {
       "pkg": "tinypool",
