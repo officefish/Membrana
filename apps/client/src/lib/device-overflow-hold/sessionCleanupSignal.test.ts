@@ -14,6 +14,7 @@ import {
   getEffectiveOverflowPolicy,
   refreshEffectiveOverflowPolicy,
   resetBufferPolicyBridgeForTests,
+  subscribeQuotaRawBody,
 } from '@/lib/buffer-policy-bridge';
 import { useNodeConnectionStore } from '@/stores/nodeConnectionStore';
 
@@ -126,6 +127,39 @@ describe('читатель: память номера и снятие', () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
+  it('аномалия у другого владельца — другое событие: предупреждение звучит снова', () => {
+    let owner = 'mA:dA';
+    store.save('mA:dA', 9);
+    const read = createSessionCleanupReader({ hold, store, owner: () => owner, warn });
+    read(quotaRoot(signal(4)));
+    read(quotaRoot(signal(4)));
+    expect(warn).toHaveBeenCalledTimes(1);
+    owner = 'mB:dB';
+    store.save('mB:dB', 9);
+    read(quotaRoot(signal(4)));
+    read(quotaRoot(signal(4)));
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+
+  it('хранилище бросает на чтении и записи → номер держит память процесса: снятие ровно одно', () => {
+    const broken = (): never => {
+      throw new Error('SecurityError: storage is disabled');
+    };
+    vi.stubGlobal('localStorage', { getItem: broken, setItem: broken });
+    store = createLocalStorageSessionCleanupSeqStore();
+    const release = vi.spyOn(hold, 'release');
+    const read = reader();
+    expect(read(quotaRoot(signal(3)))).toBe('remember');
+    expect(read(quotaRoot(signal(4)))).toBe('release');
+    applyLocalGuardFromQuota(hold, FULL_AXIS, 'stop');
+    expect(read(quotaRoot(signal(4)))).toBe('ignore');
+    expect(release.mock.calls).toEqual([['cleanup']]);
+    expect(hold.isHeld()).toBe(true);
+    // Память процесса судит владельца так же, как запись в хранилище.
+    expect(store.load('m0:d0')).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
   it('владелец неизвестен → молчит; номер чужой привязки читается как «номера нет»', () => {
     store.save('m0:d0', 9);
     expect(createSessionCleanupReader({ hold, store, owner: () => null, warn })(quotaRoot(signal(10)))).toBe('ignore');
@@ -142,8 +176,10 @@ describe('читатель: память номера и снятие', () => {
     reader()(quotaRoot(signal(4)));
     expect([...memory.keys()]).toEqual([SESSION_CLEANUP_SEQ_STORE_KEY]);
     expect(createLocalStorageSessionCleanupSeqStore().load(OWNER)).toBe(4);
+    // Битая запись: новый процесс номера не знает, а этот помнит свой (память процесса).
     memory.set(SESSION_CLEANUP_SEQ_STORE_KEY, '{broken');
-    expect(store.load(OWNER)).toBeNull();
+    expect(createLocalStorageSessionCleanupSeqStore().load(OWNER)).toBeNull();
+    expect(store.load(OWNER)).toBe(4);
     vi.unstubAllGlobals();
   });
 });
@@ -196,5 +232,44 @@ describe('проводка: то же тело /quota, один запрос з�
     expect(hold.isHeld()).toBe(false);
     expect(applyLocalGuardFromQuota(hold, FULL_AXIS, getEffectiveOverflowPolicy())).toBe('entered');
     expect(hold.isHeld()).toBe(true);
+  });
+
+  it('контракт номера: после снятия по N и возврата удержания стражем тот же N не снимает, N+1 — снимает', async () => {
+    store.save(OWNER, 1);
+    const release = vi.spyOn(hold, 'release');
+    applyLocalGuardFromQuota(hold, FULL_AXIS, 'stop');
+    body = quotaRoot(signal(2), FULL_AXIS);
+    await refreshEffectiveOverflowPolicy();
+    expect(release).toHaveBeenCalledTimes(1);
+    applyLocalGuardFromQuota(hold, FULL_AXIS, getEffectiveOverflowPolicy());
+    await refreshEffectiveOverflowPolicy();
+    await refreshEffectiveOverflowPolicy();
+    expect(hold.isHeld()).toBe(true);
+    expect(release).toHaveBeenCalledTimes(1);
+    body = quotaRoot(signal(3), FULL_AXIS);
+    await refreshEffectiveOverflowPolicy();
+    expect(hold.isHeld()).toBe(false);
+    expect(release.mock.calls).toEqual([['cleanup'], ['cleanup']]);
+  });
+
+  it('упавший /quota никого не снимает и подписчиков не зовёт; после снятия проводки читатель тела не получает', async () => {
+    store.save(OWNER, 1);
+    applyLocalGuardFromQuota(hold, FULL_AXIS, 'stop');
+    const seen: unknown[] = [];
+    const off = subscribeQuotaRawBody((raw) => seen.push(raw));
+    body = quotaRoot(signal(2));
+    fetchMock.mockImplementationOnce(async () => new Response(JSON.stringify(body), { status: 503 }));
+    await refreshEffectiveOverflowPolicy();
+    expect(seen).toEqual([]);
+    expect(hold.isHeld()).toBe(true);
+    expect(getEffectiveBufferPolicy().source).toBe('sync_failed');
+
+    resetDeviceOverflowHoldWiringForTests();
+    await refreshEffectiveOverflowPolicy();
+    off();
+    // Мост тело прочитал и раздал — но читателя признака среди подписчиков уже нет.
+    expect(seen).toEqual([body]);
+    expect(hold.isHeld()).toBe(true);
+    expect(store.load(OWNER)).toBe(1);
   });
 });

@@ -66,24 +66,34 @@ export interface SessionCleanupSeqStore {
   save(owner: string, seq: number): void;
 }
 
+/**
+ * Хранилище недоступно (приватный режим, квота, запрет) — не повод потерять признак: без
+ * запасного пути `save` молча падал бы, `load` всегда давал `null`, каждое чтение было бы
+ * «первым», и удержание по признаку не снималось бы никогда. Поэтому номер всегда лежит ещё
+ * и в памяти процесса; она отвечает, когда localStorage бросил или пуст.
+ */
 export function createLocalStorageSessionCleanupSeqStore(): SessionCleanupSeqStore {
+  let inProcess: { owner: string; seq: number } | null = null;
   return {
     load(owner) {
       try {
         const raw = globalThis.localStorage?.getItem(SESSION_CLEANUP_SEQ_STORE_KEY);
-        if (!raw) return null;
-        const parsed = JSON.parse(raw) as { owner?: unknown; seq?: unknown } | null;
-        if (!parsed || parsed.owner !== owner) return null;
-        return typeof parsed.seq === 'number' && Number.isSafeInteger(parsed.seq) ? parsed.seq : null;
+        if (raw) {
+          const parsed = JSON.parse(raw) as { owner?: unknown; seq?: unknown } | null;
+          if (!parsed || parsed.owner !== owner) return null;
+          return typeof parsed.seq === 'number' && Number.isSafeInteger(parsed.seq) ? parsed.seq : null;
+        }
       } catch {
-        return null;
+        /* бросок чтения или битая запись — отвечает память процесса */
       }
+      return inProcess !== null && inProcess.owner === owner ? inProcess.seq : null;
     },
     save(owner, seq) {
+      inProcess = { owner, seq };
       try {
         globalThis.localStorage?.setItem(SESSION_CLEANUP_SEQ_STORE_KEY, JSON.stringify({ owner, seq }));
       } catch {
-        /* нет хранилища — следующее чтение запомнит заново */
+        /* нет хранилища — номер живёт в памяти процесса до его конца */
       }
     },
   };
@@ -113,7 +123,8 @@ export function createSessionCleanupReader(
 ): (quotaBody: unknown) => SessionCleanupDecision {
   const { hold, store } = options;
   const warn = options.warn ?? ((message: string) => console.warn(message));
-  let warnedSeq: number | null = null;
+  // Пара «владелец + номер»: у другого владельца та же аномалия — другое событие, слово нужно снова.
+  let warned: { owner: string; seq: number } | null = null;
 
   return (quotaBody) => {
     const signal = parseSessionCleanupSignal(quotaBody);
@@ -128,9 +139,9 @@ export function createSessionCleanupReader(
       store.save(owner, signal.seq);
     } else if (decision === 'remember') {
       store.save(owner, signal.seq);
-    } else if (decision === 'anomaly' && warnedSeq !== signal.seq) {
+    } else if (decision === 'anomaly' && (warned?.owner !== owner || warned.seq !== signal.seq)) {
       // Одно слово на номер, а не на каждый цикл опроса квоты (30–60 с).
-      warnedSeq = signal.seq;
+      warned = { owner, seq: signal.seq };
       warn(
         `[device-overflow-hold] sessionCleanup.seq=${signal.seq} меньше сохранённого ${String(lastSeenSeq)} ` +
           `(сессия ${signal.sessionId}): удержание не снято, сохранённый номер не изменён`,
