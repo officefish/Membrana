@@ -350,3 +350,23 @@ export async function setMembraneSessionPolicy(
   if (!res.ok) throw new Error(await parseError(res));
   return (await res.json()) as SetSessionPolicyOutcome;
 }
+
+/** Политика сессии прибора (p2 #2736): своя, действующая и чья строка действует (`subject`). */
+export interface NodeSessionPolicyRead {
+  nodeId: string;
+  sessionPolicy: SessionPolicyView;
+  effectiveSessionPolicy: SessionPolicyView;
+  subject: 'membrane' | 'device';
+}
+
+export async function fetchNodeSessionPolicy(nodeId: string): Promise<NodeSessionPolicyRead> {
+  const res = await authFetch(`/v1/nodes/${nodeId}/session-policy`);
+  if (!res.ok) throw new Error(await parseError(res));
+  return (await res.json()) as NodeSessionPolicyRead;
+}
+
+export async function setNodeSessionPolicy(nodeId: string, policy: SessionPolicyView): Promise<SetSessionPolicyOutcome> {
+  const res = await authFetch(`/v1/nodes/${nodeId}/session-policy`, { method: 'PUT', body: JSON.stringify(policy) });
+  if (!res.ok) throw new Error(await parseError(res));
+  return (await res.json()) as SetSessionPolicyOutcome;
+}

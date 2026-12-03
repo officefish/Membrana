@@ -18,6 +18,7 @@ import { NodeDowngradeArchivePanel, useDowngradeArchive } from '@/components/nod
 import { NodeLastTrackPreview } from '@/components/nodes/NodeLastTrackPreview';
 import { NodeOverflowHoldLine } from '@/components/nodes/NodeOverflowHoldLine';
 import { NodeScenarioAutoResumeToggle } from '@/components/nodes/NodeScenarioAutoResumeToggle';
+import { NodeSessionPolicyBlock } from '@/components/nodes/NodeSessionPolicyBlock';
 import { NodeScenarioCell } from '@/components/nodes/NodeScenarioCell';
 
 interface NodesPageProps {
@@ -562,6 +563,9 @@ function NodeCard({
         {node.device ? (
           <NodeScenarioAutoResumeToggle nodeId={node.id} initial={node.device.scenarioAutoResume === true} />
         ) : null}
+
+        {/* p2 #2736: политика сессии записи прибора; несвязанный узел — фраза без запроса */}
+        <NodeSessionPolicyBlock nodeId={node.id} paired={node.device != null} />
 
         {isCaptured && deviceId ? (
           <NodeScenarioCell
