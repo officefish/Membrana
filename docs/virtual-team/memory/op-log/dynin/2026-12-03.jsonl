@@ -13,3 +13,6 @@
 {"ts":"2026-12-03T15:04:13.548Z","persona":"dynin","verb":"surface_invoke","ref":"dynin-2026-12-03T15:04:05.801Z","origin":"ask-persona"}
 {"ts":"2026-12-03T15:09:35.553Z","persona":"dynin","verb":"cloud_query","ref":"dynin-2026-12-03T15:09:30.752Z","origin":"ask-persona"}
 {"ts":"2026-12-03T15:09:35.559Z","persona":"dynin","verb":"surface_invoke","ref":"dynin-2026-12-03T15:09:30.752Z","origin":"ask-persona"}
+{"ts":"2026-12-03T15:40:06.712Z","persona":"dynin","verb":"write_operational","ref":"dynin-2026-12-03-team-evening-feedback","origin":"persona-extract"}
+{"ts":"2026-12-03T15:40:06.712Z","persona":"dynin","verb":"transfer_to_archive","ref":"dynin-2026-09-07-team-evening-feedback","reason":"budget_evict","origin":"persona-extract","class":"position"}
+{"ts":"2026-12-03T15:40:06.712Z","persona":"dynin","verb":"rebuild_report","ref":"retained:50","origin":"persona-extract"}

@@ -7,3 +7,6 @@
 {"ts":"2026-12-03T14:39:46.698Z","persona":"kuryokhin","verb":"surface_invoke","ref":"kuryokhin-2026-12-03T14:39:38.574Z","origin":"ask-persona"}
 {"ts":"2026-12-03T15:00:08.136Z","persona":"kuryokhin","verb":"cloud_query","ref":"kuryokhin-2026-12-03T15:00:03.583Z","origin":"ask-persona"}
 {"ts":"2026-12-03T15:00:08.140Z","persona":"kuryokhin","verb":"surface_invoke","ref":"kuryokhin-2026-12-03T15:00:03.583Z","origin":"ask-persona"}
+{"ts":"2026-12-03T15:40:06.943Z","persona":"kuryokhin","verb":"write_operational","ref":"kuryokhin-2026-12-03-team-evening-feedback","origin":"persona-extract"}
+{"ts":"2026-12-03T15:40:06.943Z","persona":"kuryokhin","verb":"transfer_to_archive","ref":"kuryokhin-2026-09-07-team-evening-feedback","reason":"budget_evict","origin":"persona-extract","class":"position"}
+{"ts":"2026-12-03T15:40:06.943Z","persona":"kuryokhin","verb":"rebuild_report","ref":"retained:51","origin":"persona-extract"}

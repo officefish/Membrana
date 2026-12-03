@@ -5,8 +5,14 @@
 > (pinned вне бюджета — importance.json ПРОВОДИТСЯ в отбор; comparator ординалами,
 > recency — последний ключ). Полная лента и вытесненное — в архиве, не потеряно.
 
-Записей: 50 · бюджет 14383/14400 · статус ok
-<!-- archive_from: docs/virtual-team/memory/archive/ozhegov.jsonl · transferred: 405 (причины в op-log) -->
+Записей: 50 · бюджет 14388/14400 · статус ok
+<!-- archive_from: docs/virtual-team/memory/archive/ozhegov.jsonl · transferred: 406 (причины в op-log) -->
+
+### 2026-12-03 · позиция · team-evening-feedback
+
+> Ozhegov Оценка артефактов: `DAILY_CODE_REVIEW` честно разделяет «ритуал в окне» и «product-diff вне окна» — не маскирует отсутствие code-diff ритуальными PR. `DAILY_AUDIT` даёт разбивку строк по областям (73% кабинет, 20% основной продукт) — параметр, по которому видно перекос в […]
+
+— источник: `docs/seanses/team-evening-feedback-2026-12-03.md#reply-1`
 
 ### 2026-12-02 · позиция · team-evening-feedback
 
@@ -301,9 +307,3 @@
 > Лемма словаря: «холод» ≠ «удержание». Удержание — эпизод полного буфера на приборе (`DeviceOverflowHold`). Холод — статус пробы сверх нового лимита после понижения. Смешать в одном флаге — нарушить слабую связанность и T5/эпик буфера. Ворота холода — только на сервере записей в […] _(реплик в сеансе: 6)_
 
 — источник: `docs/seanses/tariff-single-truth-m4-downgrade-cold-2026-09-08.md#reply-1`
-
-### 2026-09-07 · позиция · team-evening-feedback
-
-> **Оценка артефактов:** `DAILY_AUDIT` и `DAILY_CODE_REVIEW` согласованы по фактам, но ритуальный слой за день — 4 коммита, из них 2 chore (ritual-хвост) — держит C8/C9 чистыми (jsonl, op-log, без секретов). Архивация карточки машинная, флаг `closed` не прозой — приемлемо для […]
-
-— источник: `docs/seanses/team-evening-feedback-2026-09-07.md#reply-1`

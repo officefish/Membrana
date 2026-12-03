@@ -5,8 +5,14 @@
 > (pinned вне бюджета — importance.json ПРОВОДИТСЯ в отбор; comparator ординалами,
 > recency — последний ключ). Полная лента и вытесненное — в архиве, не потеряно.
 
-Записей: 50 · бюджет 14286/14400 · статус ok
-<!-- archive_from: docs/virtual-team/memory/archive/dynin.jsonl · transferred: 398 (причины в op-log) -->
+Записей: 50 · бюджет 14284/14400 · статус ok
+<!-- archive_from: docs/virtual-team/memory/archive/dynin.jsonl · transferred: 399 (причины в op-log) -->
+
+### 2026-12-03 · позиция · team-evening-feedback
+
+> Dynin Оценка артефактов: артефакты дня согласованы по дате и фокусу; контракт `sessionCleanup` — чистая спецификация с типом; стрелка m3→c1 в `OPEN.md` записана как инвариант, а не как пожелание. `DAILY_CODE_REVIEW` и `DAILY_AUDIT` не противоречат друг другу. Итоги дня: чистых […]
+
+— источник: `docs/seanses/team-evening-feedback-2026-12-03.md#reply-1`
 
 ### 2026-12-02 · позиция · team-evening-feedback
 
@@ -301,9 +307,3 @@
 > Формализую инвариант T8: квота ∈ ℝ₊ ∪ {0}, никогда < 0. При понижении лимита L' < L и занято U > L' нельзя писать U−L' в «свободно» со знаком минус. Избыток E = max(0, U − L') выводится в отдельный сценарий «холод», а не в отрицательную арифметику. «Свободно» по M2 остаётся […] _(реплик в сеансе: 7)_
 
 — источник: `docs/seanses/tariff-single-truth-m4-downgrade-cold-2026-09-08.md#reply-1`
-
-### 2026-09-07 · позиция · team-evening-feedback
-
-> **Оценка артефактов:** В видимом diff нет FFT/спектра — день чисто продуктовый (buffer/UI). Предикат «буфер полон» и fail-closed на stop (#2324) — зона correctness, требует отдельного прохода; в daily-срезе дифф срезан. **Итоги дня:** По замыслу: гейт умной очистки «до алгоритма […]
-
-— источник: `docs/seanses/team-evening-feedback-2026-09-07.md#reply-1`

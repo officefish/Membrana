@@ -5,8 +5,14 @@
 > (pinned вне бюджета — importance.json ПРОВОДИТСЯ в отбор; comparator ординалами,
 > recency — последний ключ). Полная лента и вытесненное — в архиве, не потеряно.
 
-Записей: 51 · бюджет 14354/14400 · статус ok
-<!-- archive_from: docs/virtual-team/memory/archive/kuryokhin.jsonl · transferred: 397 (причины в op-log) -->
+Записей: 51 · бюджет 14353/14400 · статус ok
+<!-- archive_from: docs/virtual-team/memory/archive/kuryokhin.jsonl · transferred: 398 (причины в op-log) -->
+
+### 2026-12-03 · позиция · team-evening-feedback
+
+> Kuryokhin Оценка артефактов: артефакты дня дают последовательное описание lifecycle сессии записи — правильный уровень детализации для приёмки: видно, кто пишет поле, кто читает, что в сухом ходе. Code-review-вечер предупреждает против смешения c1 с Web Audio — это ровно та […]
+
+— источник: `docs/seanses/team-evening-feedback-2026-12-03.md#reply-1`
 
 ### 2026-12-02 · позиция · team-evening-feedback
 
@@ -301,12 +307,6 @@
 > С тракта прибора: после падения лимита локальный страж видит заполнение > 100 % по `/quota`, но партитура «что делать» у него под рост занятого, не под падение лимита. Холод обязан родиться на сервере записей до того, как прибор начнёт гадать. Иначе снова шум отказов без смысла, […] _(реплик в сеансе: 6)_
 
 — источник: `docs/seanses/tariff-single-truth-m4-downgrade-cold-2026-09-08.md#reply-1`
-
-### 2026-09-07 · позиция · team-evening-feedback
-
-> **Оценка артефактов:** Аудио-path затронут эпиком (#2314/#2324), но C2 (Web Audio только через audio-engine) в daily-срезе не виден — тела PR срезаны. Ритуальные документы дня чисты, выкатка media@17473545 в журнале — pass. **Итоги дня:** Удержание на приборе (device-hold) — […]
-
-— источник: `docs/seanses/team-evening-feedback-2026-09-07.md#reply-1`
 
 ### 2026-07-23 · позиция · llm-procedure-channels-m4a-agent-usage
 

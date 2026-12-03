@@ -7,8 +7,8 @@
   "frozenDigest": "c513df424d2ccefd0500d4e68578d043c42464b36af4b5f9d73a58bdedc97fd7",
   "magistral": "recording-sessions",
   "swallow": {
-    "draftDigest": "69d89610f372c8c0ce0eb3ecf98cbc354ad85e9c27f84742d9f90ea1d4689553",
-    "draftFile": "docs/comms/drafts/swallow-day-2026-12-03.md",
+    "draftDigest": "dc80cf117edcf43ab66d48b0cddd74574a84b4c1f1428f83fcf11e03c5dfc99b",
+    "draftFile": "docs/comms/drafts/swallow-evening-2026-12-03.md",
     "ownerAck": true,
     "day": "2026-12-03",
     "claimsProbe": {
@@ -16,7 +16,8 @@
       "protocol": "docs/seanses/team-evening-feedback-2026-12-03.md",
       "sha": "401d5e11f2ca",
       "at": "2026-12-03T15:28:46.841Z"
-    }
+    },
+    "gate": "evening:partner-swallow"
   },
   "day": "2026-12-03",
   "magistralChosenAt": "2026-12-03",
