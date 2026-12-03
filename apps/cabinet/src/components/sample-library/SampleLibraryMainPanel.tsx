@@ -2,7 +2,13 @@ import { MediaLibraryQuotaBanner } from '@/components/MediaLibraryQuotaBanner';
 import { CabinetSampleCollectionBody } from '@/components/sample-library/CabinetSampleCollectionBody';
 import { BatchDetectorRunPanel } from '@/components/sample-library/BatchDetectorRunPanel';
 import type { CabinetSampleLibraryModel } from '@/lib/useCabinetSampleLibrary';
-import { BUFFER_COLLECTION_ID, isBufferQuotaFull } from '@membrana/media-library-service';
+import { CHART_LIST_CRITERIA } from '@/plugins/chart-list/chartList';
+import {
+  BUFFER_COLLECTION_ID,
+  isBufferQuotaFull,
+  sessionFolderDisplayName,
+  systemCollectionBadge,
+} from '@membrana/media-library-service';
 
 export type SampleLibraryMainPanelProps = Pick<
   CabinetSampleLibraryModel,
@@ -26,6 +32,7 @@ export type SampleLibraryMainPanelProps = Pick<
   | 'readOnlyCollection'
   | 'quotaBlocked'
   | 'canMutate'
+  | 'canMoveOut'
   | 'handleImport'
   | 'nodeSamples'
   | 'moveTargets'
@@ -67,6 +74,7 @@ export function SampleLibraryMainPanel({
   readOnlyCollection,
   quotaBlocked,
   canMutate,
+  canMoveOut,
   handleImport,
   nodeSamples,
   moveTargets,
@@ -99,6 +107,11 @@ export function SampleLibraryMainPanel({
    * оставить дефект в словаре, сняв его в коде.
    */
   const showMove = selection.kind === 'node' && moveTargets.length > 0;
+  // «Папка сессии» либо «системный датасет»; критерий в имени папки — словами (c1, M4 К7).
+  const systemBadge = systemCollectionBadge(selectedCollection);
+  const collectionTitle = selectedCollection
+    ? sessionFolderDisplayName(selectedCollection.name, CHART_LIST_CRITERIA)
+    : '—';
   const bufferFull =
     selection.kind === 'node' &&
     selection.collectionId === BUFFER_COLLECTION_ID &&
@@ -182,15 +195,13 @@ export function SampleLibraryMainPanel({
         <MediaLibraryQuotaBanner quota={snapshot.quota} nodeLabel={activeNodeLabel} />
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-lg font-semibold">{selectedCollection?.name ?? '—'}</h2>
+        <h2 className="text-lg font-semibold">{collectionTitle}</h2>
         {selectedCollection ? (
           <span className="badge badge-ghost badge-sm tabular-nums">
             {selectedCollection.sampleCount ?? samplesPagination.total} сэмплов
           </span>
         ) : null}
-        {selectedCollection?.kind === 'system' ? (
-          <span className="badge badge-neutral badge-sm">системный датасет</span>
-        ) : null}
+        {systemBadge ? <span className="badge badge-neutral badge-sm">{systemBadge}</span> : null}
         {readOnlyCollection ? (
           <span className="ml-auto text-sm text-base-content/60">Только чтение</span>
         ) : (
@@ -238,7 +249,7 @@ export function SampleLibraryMainPanel({
           selectedPlaybackSample && active ? () => void handleExportSelected() : undefined
         }
         readOnly={readOnlyCollection}
-        canMutate={canMutate}
+        canMutate={canMoveOut}
         showMove={showMove}
         moveTargets={moveTargets}
         onRemove={(id) => void handleRemove(id)}

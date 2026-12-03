@@ -13,6 +13,8 @@ import {
   BUFFER_COLLECTION_ID,
   DEFAULT_SAMPLES_PAGE_SIZE,
   isReadOnlyCollection,
+  canMoveSamplesOut,
+  systemCollectionBadge,
   buildLabelManifest,
   readLabelManifest,
   TARIFF_DATASET_SYSTEM_KEY,
@@ -248,7 +250,9 @@ export const SampleLibraryModule: React.FC<ModuleProps<SampleLibraryConfig>> = (
    */
   // Правило одно и живёт в ядре (#2249): дом его ЗОВЁТ, а не объявляет заново.
   const readOnlyCollection = isReadOnlyCollection(selected);
-  const canMoveFrom = Boolean(selected) && !readOnlyCollection;
+  // Папка сессии — системная, но её пробы выносить можно (c1, M4 К7): правило тоже в ядре.
+  const canMoveFrom = canMoveSamplesOut(selected);
+  const systemBadge = systemCollectionBadge(selected);
 
   const handleUpdateLabelNotes = useCallback(
     async (sampleId: string, patch: UpdateSampleLabelNotes) => {
@@ -797,10 +801,8 @@ export const SampleLibraryModule: React.FC<ModuleProps<SampleLibraryConfig>> = (
         <section className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-semibold">{selected?.name ?? '—'}</h2>
-            {selected?.kind === 'system' ? (
-              <span className="badge badge-neutral badge-sm">системный датасет</span>
-            ) : null}
-            {!isTariffDataset ? (
+            {systemBadge ? <span className="badge badge-neutral badge-sm">{systemBadge}</span> : null}
+            {!readOnlyCollection ? (
             <label
               className={`btn btn-sm btn-primary ml-auto cursor-pointer ${
                 quotaBlocked ? 'btn-disabled pointer-events-none opacity-50' : ''

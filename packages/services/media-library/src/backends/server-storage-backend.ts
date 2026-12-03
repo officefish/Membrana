@@ -1,6 +1,6 @@
 import { DomainError } from '@membrana/core';
 
-import { TARIFF_DATASET_SYSTEM_KEY, DEFAULT_SAMPLES_PAGE_SIZE } from '../constants.js';
+import { RECORDING_SESSION_SYSTEM_KEY, TARIFF_DATASET_SYSTEM_KEY, DEFAULT_SAMPLES_PAGE_SIZE } from '../constants.js';
 import { resolveMediaLibraryTraceId } from '../media-library-trace.js';
 import type { IStorageBackend } from '../ports/storage-backend.js';
 import type {
@@ -106,6 +106,11 @@ function mapCollectionKind(kind: string): CollectionKind {
   return 'user';
 }
 
+/** Закрытый список признаков: тарифный набор и папка сессии; любой другой — отбрасывается. */
+function mapSystemKey(key: string | undefined): Collection['systemKey'] {
+  return key === TARIFF_DATASET_SYSTEM_KEY || key === RECORDING_SESSION_SYSTEM_KEY ? key : undefined;
+}
+
 function mapCollection(dto: ApiCollection): Collection {
   return {
     id: dto.id,
@@ -113,7 +118,7 @@ function mapCollection(dto: ApiCollection): Collection {
     kind: mapCollectionKind(dto.kind),
     createdAt: dto.createdAt,
     updatedAt: dto.updatedAt,
-    systemKey: dto.systemKey === TARIFF_DATASET_SYSTEM_KEY ? TARIFF_DATASET_SYSTEM_KEY : undefined,
+    systemKey: mapSystemKey(dto.systemKey),
     sampleCount: dto.sampleCount,
   };
 }

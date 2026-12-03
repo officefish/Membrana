@@ -1,7 +1,8 @@
-import { BUFFER_COLLECTION_ID } from '@membrana/media-library-service';
+import { BUFFER_COLLECTION_ID, sessionFolderDisplayName } from '@membrana/media-library-service';
 
 import type { MembraneNodeLibrary } from '@/api/sampleLibrary';
 import type { CabinetSampleLibraryModel } from '@/lib/useCabinetSampleLibrary';
+import { CHART_LIST_CRITERIA } from '@/plugins/chart-list/chartList';
 
 export interface SampleLibrarySidebarExtraProps {
   /** Есть ли куда переносить пачкой. Предикат приходит из модели, дом его не пересчитывает. */
@@ -267,7 +268,9 @@ function NodeTreeItem({
                 }`}
                 onClick={() => onSelectCollection(node, col.id)}
               >
-                <span className="min-w-0 truncate text-left">{col.name}</span>
+                <span className="min-w-0 truncate text-left">
+                  {sessionFolderDisplayName(col.name, CHART_LIST_CRITERIA)}
+                </span>
                 <span className="badge badge-ghost badge-xs shrink-0 tabular-nums">
                   {col.sampleCount ?? (snapshot.samplesByCollection[col.id] ?? []).length}
                 </span>
