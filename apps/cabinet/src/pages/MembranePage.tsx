@@ -11,6 +11,7 @@ import {
   type TariffCatalogView,
 } from '@/api/tariff';
 import { BufferOverflowPolicyCard } from '@/components/membrane/BufferOverflowPolicyCard';
+import { SessionPolicyCard } from '@/components/membrane/SessionPolicyCard';
 import {
   CONFIRM_PROGRESS_TEXT,
   DowngradeConfirmDialog,
@@ -493,6 +494,9 @@ export function MembranePage() {
 
       {/* #2308: политика переполнения — та же витрина, что тариф; отдельной страницы прибора нет */}
       <BufferOverflowPolicyCard data={data} onChanged={() => void load()} />
+
+      {/* p2 #2736: политика сессии записи — рядом с политикой переполнения */}
+      <SessionPolicyCard />
 
       {/* #2587 b5: режим отбора при понижении — настройка мембраны */}
       <DowngradeKeepCard key={policyRev} />
