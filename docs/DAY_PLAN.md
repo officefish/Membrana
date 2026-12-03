@@ -25,10 +25,10 @@
 
 ## Санитарные
 - oversized-долг утра: построчный проход 4 PR без разбора — s0 #2738, p1a #2740, m2.1 #2746, m3 #2748 (зубы s0: unique seq, `sessionEnabledAt` только сервер, flags default false)
-- контракт `sessionCleanup` не зафиксирован в `docs/local-sprint/recording-sessions/OPEN.md` (тип / кто пишет m3 / кто читает c1 / до m3 — null)
+- контракт `sessionCleanup` записан в `docs/local-sprint/recording-sessions/OPEN.md` 03.12 (тип / пишет m3 / читает c1 / в сухом ходе — null)
 - smoke на факте: tick при `RECORDING_SESSIONS_TICK_ENABLED=false` → полная тишина; `yarn test` m2/m2a без правок тестов — доказать «поведение не сменилось»
 - генераторный хвост: `STRATEGIC_PLAN_DAY` — вещдок от 17.07, ценность нулевая; не читать как план
-- c1-контур прибора не начинать до источника `sessionCleanup` из m3; `RECORDING_SESSIONS_TICK_ENABLED` и `SESSION_PURGE_LIVE` держать выкл
+- c1-контур прибора: источник `sessionCleanup` из m3 в стволе с 02.12 (#2748) — блок открыт; `RECORDING_SESSIONS_TICK_ENABLED` и `SESSION_PURGE_LIVE_ENABLED` держать выкл
 
 ## Список посылок
 - реестр задач: кандидатов магистрали 3 (детерминированный ранг, зоны по разметке)
