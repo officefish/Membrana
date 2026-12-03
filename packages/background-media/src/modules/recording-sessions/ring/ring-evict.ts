@@ -21,10 +21,17 @@ import { sessionFolderId } from '../folder/session-folder';
 const loadCore = () => import('@membrana/media-library-service');
 
 export interface LockedSample { id: string; storageRef: string; notes: string | null; label: string }
-/** Порт замка строк: единственное место с `FOR UPDATE`. На подставной памяти не исполняется — в зубах подменяется. */
+/**
+ * Порт замка: единственное место с `FOR UPDATE`. На подставной памяти не исполняется — в зубах подменяется.
+ * Замков два, порядок всегда один — набор, потом пробы. Замок строк проб не мешает ВСТАВКЕ новой пробы, а набор удаляется
+ * каскадом: вставленная после замка проба не попала бы в сверку со снимком и ушла бы с набором. Вставка берёт на строке
+ * набора `FOR KEY SHARE` и упирается в наш `FOR UPDATE`.
+ */
 export type LockFolderSamples = (tx: Prisma.TransactionClient, deviceId: string, collectionId: string) => Promise<LockedSample[]>;
-export const lockFolderSamples: LockFolderSamples = (tx, deviceId, collectionId) =>
-  tx.$queryRaw<LockedSample[]>`SELECT "id"::text AS "id", "storageRef", "notes", "label"::text AS "label" FROM "Sample" WHERE "deviceId" = ${deviceId}::uuid AND "collectionId" = ${collectionId} ORDER BY "id" FOR UPDATE`;
+export const lockFolderSamples: LockFolderSamples = async (tx, deviceId, collectionId) => {
+  await tx.$queryRaw`SELECT 1 FROM "Collection" WHERE "deviceId" = ${deviceId}::uuid AND "id" = ${collectionId} FOR UPDATE`;
+  return tx.$queryRaw<LockedSample[]>`SELECT "id"::text AS "id", "storageRef", "notes", "label"::text AS "label" FROM "Sample" WHERE "deviceId" = ${deviceId}::uuid AND "collectionId" = ${collectionId} ORDER BY "id" FOR UPDATE`;
+};
 
 export const EVICTION_SKIPPED_PINNED = 'skipped_pinned';
 const OPEN = ['pending', 'retry'];

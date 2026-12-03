@@ -4,11 +4,13 @@
  */
 import 'reflect-metadata';
 
-import { describe, expect, it, vi } from 'vitest';
+import { Logger } from '@nestjs/common';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { CLOSE_PHASE_MOVE, bindCloseStep, hasCloseStep, runPendingCloseJobs } from '../close/close-entry-points';
 import { RecordingSessionDoorsService } from '../doors/recording-session-doors.service';
 import { RecordingSessionLifecycleService } from '../lifecycle/recording-session-lifecycle.service';
-import { evictSessionFolder, type LockedSample } from './ring-evict';
+import { evictSessionFolder, lockFolderSamples, type LockedSample } from './ring-evict';
 import { RingPhase } from './ring.phase';
 
 type Row = Record<string, unknown>;
@@ -46,7 +48,7 @@ const folder = (id: string, over: Row = {}): Row => ({ id, deviceId: 'dev', kind
 const smp = (id: string, collectionId: string, sizeBytes: number, over: Row = {}): Row => ({ id, deviceId: 'dev', collectionId, sizeBytes, storageRef: `blob/${id}`, notes: null, label: 'unlabeled', ...over });
 
 /** Библиотека полна (1000 из 1000), в буфере 100 байт выбранного: кольцу нужно снять старейшую папку `v1`. */
-function make(o: { live?: boolean; job?: Row; atLock?: (m: ReturnType<typeof make>) => void; fileAction?: string } = {}) {
+function make(o: { live?: boolean; move?: boolean; job?: Row; atLock?: (m: ReturnType<typeof make>) => void; fileAction?: string } = {}) {
   const sessions = [sess('cur', T(500), { state: 'pause', pauseReason: 'awaiting_release', folderCollectionId: 'session-cur' }), sess('v2', T(20)), sess('v1', T(10))];
   const jobs: Row[] = [{ id: 'job-cur', sessionId: 'cur', phase: 'ring', status: 'pending', attempt: 0, nextAttemptAt: null, leaseUntil: null, selectedIds: ['a'], pinnedIds: [], outcomes: { selected: 1 }, ringSkipped: null, lastError: null, ...o.job }];
   const collections = [folder('session-cur'), folder('session-v1'), folder('session-v2'), folder('mine', { kind: 'user', systemKey: null })];
@@ -61,27 +63,46 @@ function make(o: { live?: boolean; job?: Row; atLock?: (m: ReturnType<typeof mak
   const inFolder = (collectionId: string) => samples.filter((s) => s.collectionId === collectionId).map((s) => s.id);
   const lock = vi.fn(async (_tx: unknown, deviceId: string, collectionId: string) => {
     o.atLock?.(m);
-    events.push(`lock:${collectionId}:snapshot=${(evictions.find((e) => e.collectionId === collectionId)?.sampleIds as string[]).join('+')}`);
+    events.push(`lock:${collectionId}:writesBefore=${prisma.sample.deleteMany.mock.calls.length + prisma.collection.deleteMany.mock.calls.length}:snapshot=${(evictions.find((e) => e.collectionId === collectionId)?.sampleIds as string[]).join('+')}`);
     return samples.filter((s) => s.deviceId === deviceId && s.collectionId === collectionId).map((s) => ({ ...s })) as unknown as LockedSample[];
   });
   const blobs = { removeWithProof: vi.fn(async (ref: string) => (events.push(`file:${ref}:rowsLeft=${samples.filter((s) => s.storageRef === ref).length}`), { action: o.fileAction ?? 'removed', bytesFreed: 1 })) };
   const devices = { getQuota: vi.fn(async () => ({ userStorage: { limitBytes: 1000, usedBytes: samples.filter((s) => s.collectionId !== '__buffer__').reduce((n, s) => n + (s.sizeBytes as number), 0) } })) };
+  // Исполнитель фазы `move` подставной: без него предохранитель держит кольцо выключенным.
+  bindCloseStep(CLOSE_PHASE_MOVE, o.move === false ? null : async () => ({ moved: 1 }));
   const phase = new RingPhase(prisma as never, devices as never, new RecordingSessionLifecycleService(prisma as never), blobs as never, { SESSION_PURGE_LIVE_ENABLED: o.live !== false }, lock as never);
   const touched = () => Object.values(prisma).flatMap((t) => (typeof t === 'function' ? [t] : Object.values(t))).reduce((n, f) => n + f.mock.calls.length, lock.mock.calls.length + devices.getQuota.mock.calls.length);
   const m = { prisma, phase, lock, blobs, events, sessions, jobs, collections, samples, evictions, inFolder, touched, deps: { prisma: prisma as never, blobs: blobs as never, lock: lock as never } };
   return m;
 }
 const find = (rows: Row[], id: string) => rows.find((r) => r.id === id);
+afterEach(() => (vi.restoreAllMocks(), bindCloseStep(CLOSE_PHASE_MOVE, null)));
 
 describe('фаза ring под боевым ключом', () => {
   it('снимок до удаления, строки раньше файлов, папка снята целиком, фаза уходит в move; сосед не тронут', async () => {
     const m = make();
     expect(await m.phase.runRingPhase(NOW)).toEqual({ ringsRun: 1 });
-    expect(m.events).toEqual(['lock:session-v1:snapshot=x1+x2', 'file:blob/x1:rowsLeft=0', 'file:blob/x2:rowsLeft=0']);
+    expect(m.events).toEqual(['lock:session-v1:writesBefore=0:snapshot=x1+x2', 'file:blob/x1:rowsLeft=0', 'file:blob/x2:rowsLeft=0']);
     expect([m.inFolder('session-v1'), find(m.collections, 'session-v1'), find(m.sessions, 'v1')!.folderEvictedAt]).toEqual([[], undefined, NOW]);
     expect([m.inFolder('session-v2'), m.inFolder('mine'), find(m.sessions, 'v2')!.folderEvictedAt]).toEqual([['y1'], ['u1'], null]);
     expect(m.evictions).toMatchObject([{ victimSessionId: 'v1', closeJobId: 'job-cur', collectionId: 'session-v1', sampleIds: ['x1', 'x2'], storageRefs: ['blob/x1', 'blob/x2'], status: 'succeeded' }]);
     expect(m.jobs[0]).toMatchObject({ phase: 'move', status: 'pending', leaseUntil: null, outcomes: { selected: 1, ring: { need: 100, satisfied: true, evicted: 1, deadLetter: 0 } } });
+  });
+
+  it('предохранитель: ключ включён, исполнитель move не привязан — ни чтения, ни записи, папки целы; предупреждение одно на процесс', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const m = make({ move: false });
+    expect([await m.phase.runRingPhase(NOW), await m.phase.runRingPhase(T(601)), m.touched(), m.samples.length, m.collections.length, warn.mock.calls.length]).toEqual([{}, {}, 0, 5, 4, 1]);
+    // Имя фазы одно: то, которым кольцо отправляет задание дальше, стоит в порядке тика последним и привязывается тем же именем.
+    expect([CLOSE_PHASE_MOVE, hasCloseStep(CLOSE_PHASE_MOVE)]).toEqual(['move', false]);
+    bindCloseStep(CLOSE_PHASE_MOVE, async () => ({ moved: 1 }));
+    expect([hasCloseStep(CLOSE_PHASE_MOVE), await runPendingCloseJobs(NOW), await m.phase.runRingPhase(T(602)), m.jobs[0]!.phase]).toEqual([true, { moved: 1 }, { ringsRun: 1 }, CLOSE_PHASE_MOVE]);
+  });
+
+  it('порт замка: первым блокируется набор, затем пробы — порядок один', async () => {
+    const sql: string[] = [];
+    await lockFolderSamples({ $queryRaw: async (parts: TemplateStringsArray) => (sql.push(parts.join('?')), []) } as never, 'dev', 'session-v1');
+    expect(sql.map((q) => [/FROM "(\w+)"/.exec(q)![1], q.endsWith('FOR UPDATE')])).toEqual([['Collection', true], ['Sample', true]]);
   });
 
   it('ключ выключен — ни чтения, ни записи', async () => {

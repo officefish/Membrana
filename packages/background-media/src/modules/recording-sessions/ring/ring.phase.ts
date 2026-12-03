@@ -1,7 +1,8 @@
 /**
  * Исполнитель фазы `ring` закрытия сессии (#2736 блок r1b, часть 2; M4 К4, К9) — ТОЛЬКО под боевым ключом.
  *
- * Ключ выключен: шаг не читает и не пишет ничего. Ключ включён: задание в фазе `ring` берётся под лиз; план считается
+ * Ключ выключен: шаг не читает и не пишет ничего. ПРЕДОХРАНИТЕЛЬ: ключ включён, но исполнитель фазы `move` не привязан —
+ * то же самое, ни чтения, ни записи: снос папок без потребителя освобождённого места необратим и бесполезен. Ключ включён: задание в фазе `ring` берётся под лиз; план считается
  * заново по текущим данным после КАЖДОЙ снятой папки. Места хватило → фаза условной записью уходит в `move` (пауза
  * «нет места», если стояла, снимается). Жертвы кончились, места нет → пауза `no_space`, задание остаётся в `ring`.
  * Отказ снятия строк — общий путь отказа закрытия: повторы, исчерпание — пауза «закрытие не удалось».
@@ -18,7 +19,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { DevicesModule } from '../../devices/devices.module';
 import { DevicesService } from '../../devices/devices.service';
 import { isDue, type RetryPolicyJobStatus } from '../../downgrade-archive/purge-retry-policy';
-import { bindCloseStep } from '../close/close-entry-points';
+import { CLOSE_PHASE_MOVE, bindCloseStep, hasCloseStep } from '../close/close-entry-points';
 import { failCloseJob } from '../close/recording-session-close.runner';
 import { PAUSE_NO_SPACE } from '../doors/session-words';
 import { CLOSE_PHASE_RING } from '../folder/session-folder.phase';
@@ -28,8 +29,6 @@ import { readRingInput } from './ring-dry.step';
 import { evictSessionFolder, lockFolderSamples, removeEvictedFiles, type EvictDeps, type LockFolderSamples } from './ring-evict';
 import { RING_OUTCOME_KEY, planRing, type RingSkipped } from './ring-plan';
 
-/** Фаза после кольца (M4 К4). Исполняет её блок переноса; здесь — только имя, куда уходит задание. */
-export const CLOSE_PHASE_MOVE = 'move';
 export const RING_LOCK_PORT = Symbol('RING_LOCK_PORT');
 const RUNNABLE: readonly string[] = ['pending', 'retry'] satisfies RetryPolicyJobStatus[];
 const PAUSES: readonly (string | null)[] = [PAUSE_AWAITING_RELEASE, PAUSE_NO_SPACE];
@@ -39,6 +38,7 @@ const due = (j: { status: string; attempt: number; nextAttemptAt: Date | null },
 export class RingPhase implements OnModuleInit {
   private readonly logger = new Logger(RingPhase.name);
   private readonly deps: EvictDeps;
+  private warnedNoMove = false;
   constructor(
     private readonly prisma: PrismaService,
     private readonly devices: DevicesService,
@@ -56,6 +56,12 @@ export class RingPhase implements OnModuleInit {
 
   async runRingPhase(now: Date): Promise<Record<string, number>> {
     if (this.config.SESSION_PURGE_LIVE_ENABLED !== true) return {};
+    if (!hasCloseStep(CLOSE_PHASE_MOVE)) {
+      // Одно предупреждение на процесс, не на каждый тик.
+      if (!this.warnedNoMove) this.logger.warn('recording-sessions ring: live key is on but no executor is bound for phase "move" — ring stays off');
+      this.warnedNoMove = true;
+      return {};
+    }
     let ringsRun = 0;
     for (const seen of await this.prisma.recordingSessionCloseJob.findMany({ where: { phase: CLOSE_PHASE_RING, status: { in: [...RUNNABLE] } }, orderBy: { createdAt: 'asc' } })) {
       try {
