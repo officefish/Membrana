@@ -310,3 +310,43 @@ export async function setNodeBufferPolicy(
   if (!res.ok) throw new Error(await parseError(res));
   return (await res.json()) as SetNodeBufferPolicyOutcome;
 }
+
+/**
+ * ПОЛИТИКА СЕССИИ ЗАПИСИ (p2 #2736) — follower дверей кабинета (`modules/membrane/SESSION_POLICY.md`).
+ * Четыре поля; у мембраны к ним булево `binding`. Доменный отказ — возврат `{ ok:false, reason }`.
+ */
+export interface SessionPolicyView {
+  enabled: boolean;
+  durationMinutes: number;
+  selectionLimit: number;
+  criterion: string;
+}
+
+export interface MembraneSessionPolicyRead {
+  sessionPolicy: SessionPolicyView;
+  binding: boolean;
+  /** Политика ещё не задавалась: показаны умолчания сервера. */
+  isDefault: boolean;
+}
+
+export type SetSessionPolicyOutcome =
+  | { ok: true; sessionPolicy: SessionPolicyView; binding?: boolean; contextSync: ContextSyncCount }
+  | { ok: false; reason: string };
+
+export async function fetchMembraneSessionPolicy(): Promise<MembraneSessionPolicyRead> {
+  const res = await authFetch('/v1/membranes/me/session-policy');
+  if (!res.ok) throw new Error(await parseError(res));
+  return (await res.json()) as MembraneSessionPolicyRead;
+}
+
+export async function setMembraneSessionPolicy(
+  policy: SessionPolicyView,
+  binding: boolean,
+): Promise<SetSessionPolicyOutcome> {
+  const res = await authFetch('/v1/membranes/me/session-policy', {
+    method: 'PUT',
+    body: JSON.stringify({ ...policy, binding }),
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return (await res.json()) as SetSessionPolicyOutcome;
+}
