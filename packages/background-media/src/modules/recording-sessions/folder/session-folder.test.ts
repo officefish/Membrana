@@ -130,6 +130,21 @@ describe('ensureSessionFolder', () => {
     await expect(ensureSessionFolder(w.prisma as never, w.sessions[0] as never, job('s1') as never)).rejects.toMatchObject({ reason: 'foreign_link' });
     expect([w.collections, w.sessions[0]!.folderCollectionId]).toEqual([[], 'other']);
   });
+
+  it('повтор при уже стоящей СВОЕЙ связи — created = false, строка одна, связь та же, отказа нет', async () => {
+    const w = make({ sessions: [sess('s1', { folderCollectionId: 'session-s1' })], collections: [folder('s1')] });
+    await expect(ensureSessionFolder(w.prisma as never, w.sessions[0] as never, job('s1') as never)).resolves.toEqual({ collectionId: 'session-s1', created: false });
+    expect([w.collections, w.sessions[0]!.folderCollectionId]).toEqual([[folder('s1')], 'session-s1']);
+  });
+
+  it('чужая связь: строки по адресу папки не было до вызова и нет после отказа (счёт строк 0 → 0), связь не тронута', async () => {
+    const w = make({ sessions: [sess('s1', { folderCollectionId: 'other' })], collections: [folder('s2')] });
+    const atAddress = () => w.collections.filter((c) => c.deviceId === 'dev' && c.id === sessionFolderId('s1')).length;
+    expect(atAddress()).toBe(0);
+    await expect(ensureSessionFolder(w.prisma as never, w.sessions[0] as never, job('s1') as never)).rejects.toBeInstanceOf(SessionFolderConflictError);
+    expect(w.prisma.collection.create).toHaveBeenCalledTimes(1); // строка создавалась внутри транзакции — её снял откат
+    expect([atAddress(), w.collections.length, w.sessions[0]!.folderCollectionId]).toEqual([0, 1, 'other']);
+  });
 });
 
 describe('исполнитель фазы folder', () => {
@@ -158,6 +173,14 @@ describe('исполнитель фазы folder', () => {
     Object.assign(w.jobs[0]!, { status: 'waiting_live' });
     expect(await w.phase.runFolderPhase(NOW)).toEqual({ foldersRun: 0 });
     expect([w.collections, w.jobs.map((j) => [j.phase, j.status, j.leaseUntil])]).toEqual([[], [['folder', 'waiting_live', null], ['folder', 'pending', T(95)]]]);
+  });
+
+  it('пропуск после взятого лиза лиз снимает: сессия уже не «ждёт освобождения» — лиз был взят и снят, папки нет', async () => {
+    const w = make({ live: true, sessions: [sess('s1', { pauseReason: 'close_failed' })], jobs: [job('s1')] });
+    expect(await w.phase.runFolderPhase(NOW)).toEqual({ foldersRun: 0 });
+    const leases = w.prisma.recordingSessionCloseJob.updateMany.mock.calls.map(([arg]) => (arg as { data: Row }).data.leaseUntil);
+    expect(leases).toEqual([new Date(NOW.getTime() + 600_000), null]);
+    expect([w.jobs[0]!.leaseUntil, w.jobs[0]!.phase, w.collections]).toEqual([null, 'folder', []]);
   });
 
   it('отказ создания: общий путь отказа — попытка, срок, код без текста; фаза не двигается; исчерпание — dead_letter и «закрытие не удалось»', async () => {

@@ -28,7 +28,7 @@ const loadHandlers = () => import('@membrana/plugin-handlers');
 const loadCore = () => import('@membrana/media-library-service');
 
 export const CLOSE_PHASE_SELECT = 'select';
-/** Следующая фаза после выборки: порядок `select → folder → ring → move → delete → verify` (M4 К4). В этом спринте её никто не исполняет. */
+/** Следующая фаза после выборки: порядок `select → folder → ring → move → delete → verify` (M4 К4). Исполняет её `folder/` и только под боевым ключом; в сухом ходе задание в ней покоится. */
 export const CLOSE_PHASE_AFTER_SELECT = 'folder';
 export const CLOSE_JOB_WAITING_LIVE = 'waiting_live';
 export const PAUSE_LIVE_OFF = 'live_off';
