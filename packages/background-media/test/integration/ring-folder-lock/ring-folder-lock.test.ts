@@ -62,6 +62,8 @@ describe.skipIf(!URL_)('замок папки сессии на настояще
     await obs.device.create({ data: { id: deviceId, name: 't1a-ring-lock', kind: 'microphone' } });
     await obs.recordingSession.create({ data: { id: sessionId, deviceId, seq: 1, state: 'closed', startedAt: new Date(0), closedAt: new Date(1000), policySnapshot: {}, folderCollectionId: folderId } });
     await obs.collection.create({ data: { id: folderId, deviceId, name: 'Сессия №1', kind: 'system', systemKey: RECORDING_SESSION_SYSTEM_KEY } });
+    // Постоянный id не столкнётся между seed(): ключ Collection — @@id([deviceId, id]), id уникален в пределах прибора,
+    // а прибор у каждого seed() свой (случайный deviceId).
     await obs.collection.create({ data: { id: 'user-own', deviceId, name: 'набор человека', kind: 'user' } });
     await obs.sample.createMany({ data: [sampleRow(deviceId, folderId, 's1'), sampleRow(deviceId, folderId, 's2'), sampleRow(deviceId, 'user-own', 'u1')] });
     const victim = { id: sessionId, deviceId, folderCollectionId: folderId, folderEvictedAt: null };
