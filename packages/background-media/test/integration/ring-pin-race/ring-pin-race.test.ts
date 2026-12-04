@@ -185,11 +185,8 @@ describe.skipIf(!URL_)('гонка «пометка против сноса» н
   const readSamples = (tx: Parameters<LockFolderSamples>[0], deviceId: string, collectionId: string) =>
     tx.$queryRaw<LockedSample[]>`SELECT "id"::text AS "id", "storageRef", "notes", "label"::text AS "label" FROM "Sample" WHERE "deviceId" = ${deviceId}::uuid AND "collectionId" = ${collectionId} ORDER BY "id"`;
   const m1NoSampleLock: LockFolderSamples = async (tx, deviceId, collectionId) => (await lockCollection(tx, deviceId, collectionId), readSamples(tx, deviceId, collectionId));
-  const m2ReadBeforeLock: LockFolderSamples = async (tx, deviceId, collectionId) => {
-    const stale = await readSamples(tx, deviceId, collectionId);
-    await lockFolderSamples(tx, deviceId, collectionId);
-    return stale;
-  };
+  const m2ReadBeforeLock: LockFolderSamples = async (tx, deviceId, collectionId) =>
+    readSamples(tx, deviceId, collectionId).then(async (stale) => (await lockFolderSamples(tx, deviceId, collectionId), stale));
 
   it('мутант (m1) «пробы без FOR UPDATE»: зуб (C) краснеет', async () => {
     await expect(lockControl(m1NoSampleLock)).rejects.toThrow(/^исход сноса evicted, ожидался skipped_pinned$/u);
