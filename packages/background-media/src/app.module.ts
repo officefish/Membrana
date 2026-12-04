@@ -29,6 +29,7 @@ import { SessionRingModule } from './modules/recording-sessions/ring/ring-dry.st
 import { SessionRingLiveModule } from './modules/recording-sessions/ring/ring.phase';
 import { SessionMoveLiveModule } from './modules/recording-sessions/move/move.phase';
 import { SessionDeleteRowsLiveModule } from './modules/recording-sessions/delete/rows/delete-rows.phase';
+import { SessionDeleteFilesLiveModule } from './modules/recording-sessions/delete/files/delete-files.phase';
 
 const testImports =
   process.env.NODE_ENV === 'test'
@@ -94,6 +95,7 @@ const testImports =
     SessionRingLiveModule,
     SessionMoveLiveModule,
     SessionDeleteRowsLiveModule,
+    SessionDeleteFilesLiveModule,
     RecordingSessionDoorsModule,
   ],
   controllers: [HealthController],
