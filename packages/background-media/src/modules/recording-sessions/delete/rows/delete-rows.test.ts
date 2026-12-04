@@ -143,4 +143,10 @@ describe('фаза delete (строки остатка) под боевым кл
     await m.phase.runDeletePhase(NOW);
     expect([m.samples.length, m.where('r2'), m.job.phase, m.job.status, m.job.attempt, m.job.lastError]).toEqual([8, BUF, 'delete', 'retry', 1, 'delete_failed:DeleteSnapshotMismatch']);
   });
+
+  it.each([['объект', { id: 'r1' }], ['элемент без id', [...refs(['r1']), { storageRef: 'x' }]]])('битый снимок (%s) — failCloseJob, ни замка, ни удаления; фаза delete', async (_name, storageRefs) => {
+    const m = make({ job: { storageRefs } });
+    await m.phase.runDeletePhase(NOW);
+    expect([m.lock.mock.calls.length, m.prisma.sample.deleteMany.mock.calls.length, m.job.phase, m.job.status, m.job.lastError]).toEqual([0, 0, 'delete', 'retry', 'delete_failed:DeleteSnapshotMalformed']);
+  });
 });

@@ -43,7 +43,12 @@ const loadCore = () => import('@membrana/media-library-service');
 const RUNNABLE: readonly string[] = ['pending', 'retry'] satisfies RetryPolicyJobStatus[];
 const PAUSES: readonly (string | null)[] = [PAUSE_AWAITING_RELEASE, PAUSE_NO_SPACE];
 const due = (j: { status: string; attempt: number; nextAttemptAt: Date | null }, now: Date) => RUNNABLE.includes(j.status) && isDue({ status: j.status as RetryPolicyJobStatus, attempt: j.attempt, nextAttemptAt: j.nextAttemptAt }, now);
-const snapshotIds = (v: unknown): string[] => [...new Set((Array.isArray(v) ? v : []).map((r: { id?: unknown }) => r?.id).filter((id): id is string => typeof id === 'string'))];
+/** Битый снимок — отказ, а не пустой список (fail-closed): иначе фаза тихо ушла бы в delete_files. `[]` — законный пустой снимок. */
+const snapshotIds = (v: unknown): string[] => {
+  const list = Array.isArray(v) ? v.map((r: { id?: unknown } | null) => r?.id) : null;
+  if (!list || !list.every((id): id is string => typeof id === 'string')) throw Object.assign(new Error('снимок остатка битый'), { name: 'DeleteSnapshotMalformed' });
+  return [...new Set(list)];
+};
 
 @Injectable()
 export class DeleteRowsPhase implements OnModuleInit {
