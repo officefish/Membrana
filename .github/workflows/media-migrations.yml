@@ -102,6 +102,6 @@ jobs:
         env:
           MEDIA_INTEGRATION_REQUIRED: '1'
         run: |
-          yarn turbo run build --filter='@membrana/background-media^...'
+          (cd ../.. && yarn turbo run build --filter='@membrana/background-media^...')
           yarn prisma:generate
           yarn test:integration
