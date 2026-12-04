@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-03",
+  "date": "2026-12-04",
   "findings": [
     {
       "pkg": "@babel/core",
@@ -553,6 +553,13 @@
       "severity": "critical",
       "issue": "cross-spawn: Command injection on Windows when spawning batch files",
       "url": "https://github.com/advisories/GHSA-ghv9-86vm-4v8m"
+    },
+    {
+      "pkg": "cross-spawn",
+      "id": "1251546",
+      "severity": "high",
+      "issue": "cross-spawn: Argument injection on Windows via backslashes before a double quote",
+      "url": "https://github.com/advisories/GHSA-m6qr-m48x-3xhh"
     },
     {
       "pkg": "deepmerge-ts",

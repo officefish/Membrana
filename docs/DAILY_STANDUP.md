@@ -1,20 +1,22 @@
-<!-- Сгенерировано: 2026-12-04T06:47:07.445Z (yarn standup@62d782c0) -->
+<!-- Сгенерировано: 2026-12-04T07:22:25.547Z (yarn standup@76ea7502) -->
 <!-- Тип: ежедневный стендап виртуальной команды (daily standup / daily sync) -->
 <!-- Входы: VIRTUAL_TEAM_PROMPT, docs/prompts/FFT_METRICS_POTENTIAL_AND_LIMITS.md, STRATEGY_DAY, DAILY_CODE_REVIEW, GitHub Issues (25), packages/temp (0 файлов) -->
 <!-- Issues: gh CLI -->
-<!-- Источник фокуса: нет (магистраль владельцем не выбрана) -->
-<!-- angelina {"author":"tarasov","guard":"angelina","readAt":{"STRATEGY_DAY":{"version":"60c0e6b2dd1d2ca221bc02d1db00bef8685a6fbc","digest":"ecc488276eb9fe11b0914b7daa73bcac5752140d671aa835b982cc5158bf0488","versionAt":"2026-12-03T10:43:19+03:00"}}} -->
+<!-- Источник фокуса: owner-choice@chat/magistral-04-12-manual -->
+<!-- angelina {"author":"tarasov","guard":"angelina","readAt":{"STRATEGY_DAY":{"version":"76ea7502fdb28efc897458af901d2903c7b7cfe6","digest":"ecc488276eb9fe11b0914b7daa73bcac5752140d671aa835b982cc5158bf0488","versionAt":"2026-12-04T09:57:04+03:00"}}} -->
 
-## Фокус дня
+## Фокус дня — фокус уже выбран владельцем
 
-- Магистраль владельцем ещё не выбрана (owner-choice отсутствует на 2026-12-04); стендап фокус не назначает
+Владелец 04.12: магистраль — эпик сессий записи прибора (#2736), ручной выбор вне топ-3 assets-container · chart-list-plugin · detection-alarm-loop-refactor: «Сессии: долг + следующий этап».
+
+Спринт закрыт 03.12 (CLOSURE в стволе, гейт 10/10), но флаги tick/purge выключены, на прод ничего не выкачено, а фазы move/delete/verify ещё без исполнителей — без долга проверки и нарезки второго этапа кольцо остаётся предохранителем. Главный риск: принять ритуал/CLOSURE за продуктовую приёмку или включить live-флаги до доказанной тишины tick и ратификации нарезки. Критерий к вечеру: решение владельца 03.12 о записях при выкл→вкл — в коде и эпике; smoke «tick=false → тишина» с зубом записан; форма политики p2 принята глазами; нарезка move/delete/verify (PR ≤400, не «блоки») — на ратификации; оба live-флага false. Архитектор держит контракт cleanup и границы второго этапа; Верстальщик — глазную приёмку p2 по DESIGN; Структурщик/Математик — smoke media/office/cabinet и сверку швов без побочных эффектов; Teamlead — ритм долга vs нарезки и стоп на выкатку; Музыкант не трогает DSP в этом фокусе.
 
 ## Что сознательно не делаем
 
-- Не выбираем и не стартуем магистраль из top-3 (`assets-container` · `chart-list-plugin` · `detection-alarm-loop-refactor`) — owner-choice на 2026-12-04 нет; фокус подставит скрипт/слово владельца.
-- Не включаем `RECORDING_SESSIONS_TICK_ENABLED` / `SESSION_PURGE_LIVE*` и не выкатываем lifecycle сессий на прод: без smoke «tick=false → тишина» и отдельной приёмки p2/r1a/r1b/c1 по code-diff (не по ритуальным PR / CLOSURE) гейт исполнения не открываем.
-- Не принимаем спринт `recording-sessions` (#2736) закрытым по вечернему ритуалу и uncommitted CLOSURE: product-блоки вне окна ревью; oversized `401d5e11` — только findings/cut, не «сдано».
-- Не тащим в день эшелон-0 DSP-бенчмарки (harmonic/cepstral/flux, «Этап 1.A») и не разводим детекцию как магистраль: потолок FFT зафиксирован; yamnet уже в prod-бенчмарке — без смены датасета/fusion не переснимаем free-v1.
+- Не поднимаем top-3 (`assets-container`, `chart-list-plugin`, `detection-alarm-loop-refactor`) и не читаем STRATEGIC_PLAN_DAY (17.07) как план дня.
+- Не включаем `RECORDING_SESSIONS_TICK_ENABLED` / `SESSION_PURGE_LIVE_ENABLED` и не выкатываем lifecycle сессий на прод до ратификации второго этапа и показа сухого прогона.
+- Не делаем магистралью FFT/DSP-бенчмарки, harmonic+cepstral+flux stage-gate или «разведку» yamnet — эшелон 0/2 вне фокуса 04.12.
+- Не чиним вслепую хвосты #2727/#2726/#2725/#2724, deps-watch `tar`, #2611 migrate-from-scratch и `blobsFailed: 1` сверх одного read-only прохода журнала.
 
 ---
 
