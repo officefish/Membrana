@@ -6,6 +6,11 @@
 # Postgres той же мажорной версии, что в стеке media (docker-compose.yml: postgres:16-alpine),
 # после чего база сверяется со схемой: статус «всё применено» и нулевое расхождение.
 #
+# Второе, на той же базе после наката (#2736 t1a): зубы замка папки сессии записи
+# (`test/integration/ring-folder-lock`). Вытеснение кольцом запирает строку набора и строки проб `FOR UPDATE`;
+# на подставной памяти src/ замков нет, поэтому замок проверяется здесь — на настоящем Postgres, гонкой,
+# которую наблюдают через pg_stat_activity, а не часами. Поэтому триггер включает и сам код кольца.
+#
 # Секреты не нужны — база одноразовая, учётные данные заданы здесь же. Триггер сужен по путям.
 
 name: Media migrations
@@ -14,6 +19,9 @@ on:
   pull_request:
     paths:
       - 'packages/background-media/prisma/**'
+      - 'packages/background-media/src/modules/recording-sessions/ring/**'
+      - 'packages/background-media/test/integration/**'
+      - 'packages/background-media/vitest.integration.config.ts'
       - '.github/workflows/media-migrations.yml'
   workflow_dispatch:
 
@@ -85,3 +93,15 @@ jobs:
         run: |
           yarn prisma migrate status
           yarn prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
+
+      # `migrate deploy` клиент не генерирует (generated/ в .gitignore) — генерируем явно; соседние пакеты
+      # (`@membrana/core`, `plugin-contracts`, …) резолвятся в dist — собираем только зависимости media. Флаг делает
+      # отсутствие базы красным: локально без DATABASE_URL зубы пропускаются, здесь пропуск был бы ложным зелёным.
+      - name: Зубы замка папки сессии на настоящем Postgres
+        working-directory: packages/background-media
+        env:
+          MEDIA_INTEGRATION_REQUIRED: '1'
+        run: |
+          yarn turbo run build --filter='@membrana/background-media^...'
+          yarn prisma:generate
+          yarn test:integration
