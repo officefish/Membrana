@@ -16,7 +16,7 @@ import { SELECTION_MODES } from '../close/session-close-plan';
 import { RecordingSessionDoorsController } from './recording-session-doors.controller';
 import { RecordingSessionDoorsService, retryKind } from './recording-session-doors.service';
 import { SessionCleanupSource } from './session-cleanup.source';
-import { CLOSE_REASON_WORDS, NEUTRAL_WORDS, NO_SESSION_WORDS, PAUSE_REASONS, RESOLVE_WORDS, SESSION_STATES, describeSession } from './session-words';
+import { CLOSE_REASON_WORDS, NEUTRAL_WORDS, NO_SESSION_WORDS, PAUSE_REASONS, RESOLVE_WORDS, SESSION_STATES, describeSession, dropDoneWords, dropWarningWords } from './session-words';
 type Row = Record<string, unknown>;
 const NOW = new Date('2026-12-02T12:00:00.000Z');
 const HOUR_AHEAD = new Date(NOW.getTime() + 3_600_000);
@@ -24,15 +24,20 @@ const S1 = '11111111-1111-4111-8111-111111111111';
 const OUTCOMES = { selected: 1, pinned: 1, remainder: 1, selectionMode: 'measured', measureSkipped: 0, roundsUnordered: 0, refusal: { reason: 'decode-failed', detail: 'sample-d at blob/secret/d.wav' } };
 const session = (over: Row = {}): Row => ({ id: S1, deviceId: 'dev-1', seq: 3, state: 'pause', pauseReason: 'close_failed', closeReason: 'duration', selectionMode: 'measured', startedAt: new Date('2026-12-02T06:00:00Z'), closedAt: new Date('2026-12-02T10:00:00Z'), cleanupSeq: null, releaseConfirmedAt: null, folderCollectionId: 'folder-x', policySnapshot: { criterion: 'c' }, ...over });
 const job = (over: Row = {}): Row => ({ id: 'job-db-id', sessionId: S1, phase: 'select', status: 'dead_letter', attempt: 5, nextAttemptAt: null, leaseUntil: HOUR_AHEAD, lastError: 'boom', selectedIds: ['sample-a'], pinnedIds: ['sample-b'], storageRefs: [{ id: 'sample-c', storageRef: 'blob/secret/c.wav' }], outcomes: OUTCOMES, ...over });
+const smp = (id: string, kind = 'buffer'): Row => ({ id, deviceId: 'dev-1', storageRef: `blob/${id}`, kind });
 const hit = (row: Row, where: Row) => Object.entries(where).every(([k, c]) => {
   if (c === null || typeof c !== 'object' || c instanceof Date) return row[k] === c;
   const o = c as { not?: unknown; gt?: Date };
   return 'gt' in o ? row[k] instanceof Date && (row[k] as Date) > o.gt! : row[k] !== o.not;
 });
 
-function make(sessions: Row[] = [], jobs: Row[] = [], sessionPolicyEnabled = false, live = false) {
+function make(sessions: Row[] = [], jobs: Row[] = [], sessionPolicyEnabled = false, live = false, samples: Row[] = []) {
   let writes = 0;
   const table = (rows: Row[]) => ({
+    findUnique: async ({ where }: { where: Row }) => {
+      const row = rows.find((r) => hit(r, where));
+      return row ? { ...row } : null;
+    },
     findFirst: async ({ where, orderBy }: { where: Row; orderBy?: Row }) => {
       const [key, dir] = Object.entries(orderBy ?? { seq: 'desc' })[0] as [string, string];
       const row = rows.filter((r) => hit(r, where)).sort((a, b) => ((b[key] as number) - (a[key] as number)) * (dir === 'desc' ? 1 : -1))[0];
@@ -46,7 +51,18 @@ function make(sessions: Row[] = [], jobs: Row[] = [], sessionPolicyEnabled = fal
       return { count: hits.length };
     },
   });
-  const prisma = { recordingSession: table(sessions), recordingSessionCloseJob: table(jobs), device: { findUnique: async () => ({ id: 'dev-1', sessionPolicyEnabled, bufferPolicy: 'stop', bufferPolicyParams: null }) }, sample: { findMany: async () => [] }, deviceWorkspace: { count: async () => 0 }, $transaction: async (fn: (tx: unknown) => unknown) => fn(prisma) };
+  const sample = { findMany: async ({ where }: { where: { deviceId?: string; id?: { in?: string[] } } }) => samples.filter((r) => r.deviceId === where.deviceId && (where.id?.in ?? []).includes(r.id as string)).map((r) => ({ id: r.id, storageRef: r.storageRef, collection: { kind: r.kind } })) };
+  // Транзакция с откатом: бросок внутри возвращает строки к снимку начала (зубы без гонок — снимок не затирает чужое).
+  const $transaction = async (fn: (tx: unknown) => unknown) => {
+    const keep = [sessions, jobs].map((rows) => rows.map((r) => ({ ...r })));
+    try {
+      return await fn(prisma);
+    } catch (error) {
+      [sessions, jobs].forEach((rows, i) => rows.forEach((r, j) => Object.assign(r, keep[i][j])));
+      throw error;
+    }
+  };
+  const prisma = { recordingSession: table(sessions), recordingSessionCloseJob: table(jobs), device: { findUnique: async () => ({ id: 'dev-1', sessionPolicyEnabled, bufferPolicy: 'stop', bufferPolicyParams: null }) }, sample, deviceWorkspace: { count: async () => 0 }, $transaction };
   const doors = new RecordingSessionDoorsService(prisma as never, { SESSION_PURGE_LIVE_ENABLED: live });
   return { doors, prisma, sessions, jobs, writes: () => writes, retry: (deviceId = 'dev-1', id = S1) => doors.resolve(deviceId, id, 'retry', NOW) };
 }
@@ -131,11 +147,12 @@ describe('POST resolve', () => {
     expect([m.jobs[0], m.sessions[0], m.writes()]).toEqual([job({ attempt: 0, nextAttemptAt: null, status: 'pending', lastError: null }), session({ pauseReason: 'awaiting_release' }), 2]);
     expect(await m.doors.current('dev-1', NOW)).toMatchObject({ canRetry: false, message: expect.stringContaining('Ничего делать не нужно.') });
   });
-  it('drop_unplaced в сухом ходе — всегда action_not_applicable и ни одной записи', async () => {
-    for (const [pauseReason, live] of PAUSE_REASONS.flatMap((p) => [[p, false], [p, true]] as const)) {
-      const m = make([session({ pauseReason })], [job()], false, live);
+  it('drop_unplaced при выключенном ключе — всегда action_not_applicable, ни одной записи, карточка без предупреждения', async () => {
+    for (const pauseReason of PAUSE_REASONS) {
+      const m = make([session({ pauseReason })], [job({ phase: 'move', leaseUntil: null })], false, false, [smp('sample-a')]);
       expect(await m.doors.resolve('dev-1', S1, 'drop_unplaced', NOW)).toEqual({ ok: false, reason: 'action_not_applicable', message: 'Сейчас удалять нечего: пробный режим ничего не переносит и не удаляет.' });
-      expect([m.writes(), m.jobs[0], (await m.doors.current('dev-1', NOW)).canDropUnplaced]).toEqual([0, job(), live && pauseReason === 'no_space']); // признак вычислен: в сухом ходе (ключ выключен) — всегда false
+      const card = await m.doors.current('dev-1', NOW);
+      expect([m.writes(), m.jobs[0], m.sessions[0], card.canDropUnplaced, 'dropUnplaced' in card]).toEqual([0, job({ phase: 'move', leaseUntil: null }), session({ pauseReason }), false, false]);
     }
   });
   it('чужая сессия — unknown_session; незнакомое действие и пустое тело — invalid_action; запись не идёт', async () => {
@@ -154,6 +171,65 @@ describe('POST resolve', () => {
     const request = (headers: Row) => ({ switchToHttp: () => ({ getRequest: () => ({ headers, params: { deviceId: 'dev-1' } }) }) }) as never;
     await expect(guard.canActivate(request({}))).rejects.toBeInstanceOf(UnauthorizedException);
     await expect(guard.canActivate(request({ 'x-membrana-token': 'wrong' }))).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+});
+
+describe('drop_unplaced под боевым ключом (v4)', () => {
+  const PAST = new Date(NOW.getTime() - 1);
+  const WORDS = { del: (n: number) => `Не поместившиеся записи (до ${n}) будут удалены при ближайшей проверке, после этого сессия завершится сама.`, warn: (n: number) => `Не поместившиеся записи (до ${n}) будут удалены безвозвратно.`, pin: (m: number) => `Помеченные записи (${m}) останутся в буфере — перенесите их в библиотеку сами, когда освободите место.` };
+  const noSpace = (over: Row = {}) => session({ pauseReason: 'no_space', ...over });
+  // Буфер — журнал: перенесённые лежат в папке, невлезшие — в буфере.
+  const pool = (buffer: string[], moved: string[] = []) => [...buffer.map((id) => smp(id)), ...moved.map((id) => smp(id, 'session_folder'))];
+  const drop = (m: ReturnType<typeof make>) => m.doors.resolve('dev-1', S1, 'drop_unplaced', NOW);
+  const moveJob = job({ phase: 'move', status: 'pending', attempt: 0, leaseUntil: null, lastError: null, selectedIds: ['s-moved', 's-left1', 's-left2'], pinnedIds: ['p-moved', 'p-left'], storageRefs: [{ id: 'r-1', storageRef: 'blob/r-1' }, { id: 's-left1', storageRef: 'blob/s-left1' }] });
+
+  it('из фазы move: невлезшие выбранные → в снимок остатка без дублей, перенесённые остаются, невлезшие помеченные сняты; delete, awaiting_release; повтор — отказ без записи', async () => {
+    const m = make([noSpace()], [{ ...moveJob }], false, true, pool(['s-left1', 's-left2', 'p-left'], ['s-moved', 'p-moved']));
+    const card = await m.doors.current('dev-1', NOW);
+    expect(card).toMatchObject({ canDropUnplaced: true, dropUnplaced: { deleteUpTo: 2, pinnedLeft: 1, warning: `${WORDS.warn(2)} ${WORDS.pin(1)}` } });
+    expect(JSON.stringify(card)).not.toMatch(/s-left|s-moved|p-left|blob\/|job-db-id|Ids|storageRef/);
+    expect(await drop(m)).toEqual({ ok: true, effect: 'unplaced_dropped', message: `${WORDS.del(2)} ${WORDS.pin(1)}` });
+    const refs = [{ id: 'r-1', storageRef: 'blob/r-1' }, { id: 's-left1', storageRef: 'blob/s-left1' }, { id: 's-left2', storageRef: 'blob/s-left2' }];
+    const dropped = job({ ...moveJob, phase: 'delete', selectedIds: ['s-moved'], pinnedIds: ['p-moved'], storageRefs: refs, outcomes: { ...OUTCOMES, drop_unplaced: { dropped: 2, pinnedLeft: 1 } } });
+    expect([m.jobs[0], m.sessions[0], m.writes()]).toEqual([dropped, noSpace({ pauseReason: 'awaiting_release' }), 2]);
+    expect(await drop(m)).toEqual({ ok: false, reason: 'wrong_state', message: 'Эти записи уже удалены или сессия уже не на паузе. Ничего не удалено повторно.' });
+    expect([m.jobs[0], m.writes(), 'dropUnplaced' in (await m.doors.current('dev-1', NOW))]).toEqual([dropped, 2, false]);
+  });
+  it('из фазы ring (ничего не перенесено, лиз истёк, ожидание повтора): все выбранные — в снимок, помеченные сняты, счёт попыток сброшен', async () => {
+    const m = make([noSpace()], [job({ phase: 'ring', status: 'retry', attempt: 3, nextAttemptAt: HOUR_AHEAD, leaseUntil: PAST, selectedIds: ['sample-a'], storageRefs: [] })], false, true, pool(['sample-a', 'sample-b']));
+    expect(await drop(m)).toEqual({ ok: true, effect: 'unplaced_dropped', message: `${WORDS.del(1)} ${WORDS.pin(1)}` });
+    expect(m.jobs[0]).toEqual(job({ phase: 'delete', status: 'pending', attempt: 0, nextAttemptAt: null, lastError: null, leaseUntil: PAST, selectedIds: [], pinnedIds: [], storageRefs: [{ id: 'sample-a', storageRef: 'blob/sample-a' }], outcomes: { ...OUTCOMES, drop_unplaced: { dropped: 1, pinnedLeft: 1 } } }));
+    expect(m.sessions[0]).toMatchObject({ pauseReason: 'awaiting_release' });
+  });
+  it.each([
+    ['не та пауза', { pauseReason: 'awaiting_release' }, {}, 'Сейчас удалять нечего: сессия не на паузе «нет места».'],
+    ['пробный режим', { pauseReason: 'live_off' }, {}, 'Сейчас удалять нечего: сессия не на паузе «нет места».'],
+    ['сессия идёт', { state: 'running', pauseReason: null }, {}, 'Сейчас удалять нечего: сессия не на паузе «нет места».'],
+    ['лиз занят', {}, { leaseUntil: HOUR_AHEAD }, 'Сейчас сессию проверяет система. Повторите через минуту — ничего не удалено.'],
+    ['фаза не ring/move', {}, { phase: 'delete', leaseUntil: null }, 'Эти записи уже удалены или сессия уже не на паузе. Ничего не удалено повторно.'],
+  ])('%s — wrong_state своей фразой, ноль записей', async (_, over, jobOver, message) => {
+    const m = make([noSpace(over)], [{ ...moveJob, ...jobOver }], false, true, pool(['s-left1']));
+    expect([await drop(m), m.writes(), m.jobs[0]]).toEqual([{ ok: false, reason: 'wrong_state', message }, 0, { ...moveJob, ...jobOver }]);
+  });
+  it('чужая сессия — unknown_session, ноль записей; сессия ушла с паузы посреди транзакции — откат записи задания', async () => {
+    const m = make([noSpace()], [{ ...moveJob }], false, true, pool(['s-left1']));
+    expect([await m.doors.resolve('dev-2', S1, 'drop_unplaced', NOW), m.writes()]).toEqual([{ ok: false, reason: 'unknown_session', message: RESOLVE_WORDS.unknown_session }, 0]);
+    const read = m.prisma.recordingSessionCloseJob.findUnique;
+    m.prisma.recordingSessionCloseJob.findUnique = async (q) => ((m.sessions[0].pauseReason = 'awaiting_release'), read(q)); // исполнитель успел снять паузу
+    expect(await drop(m)).toMatchObject({ ok: false, reason: 'wrong_state' });
+    expect([m.jobs[0], m.writes()]).toEqual([moveJob, 2]);
+    const late = make([noSpace()], [{ ...moveJob }], false, true, pool(['s-left1']));
+    const readJob = late.prisma.recordingSessionCloseJob.findUnique;
+    late.prisma.recordingSessionCloseJob.findUnique = async (q) => readJob(q).then((row) => ((late.jobs[0].leaseUntil = HOUR_AHEAD), row)); // исполнитель взял лиз после чтения
+    expect([await drop(late), late.sessions[0], late.writes()]).toEqual([{ ok: false, reason: 'wrong_state', message: RESOLVE_WORDS.drop_repeated }, noSpace(), 1]);
+  });
+  it('слова по числам: N=0 — только помеченные; M=0 — только удаление; оба ноль — «удалять нечего»', async () => {
+    const expected = [[WORDS.pin(1), WORDS.pin(1)], [WORDS.warn(2), WORDS.del(2)], [RESOLVE_WORDS.drop_nothing, RESOLVE_WORDS.drop_nothing]];
+    for (const [i, buffer] of [['p-left'], ['s-left1', 's-left2'], []].entries()) {
+      const m = make([noSpace()], [{ ...moveJob, pinnedIds: i === 1 ? [] : moveJob.pinnedIds }], false, true, pool(buffer, ['s-moved', 'p-moved', 's-left1', 's-left2', 'p-left'].filter((id) => !buffer.includes(id))));
+      expect([(await m.doors.current('dev-1', NOW)).dropUnplaced?.warning, (await drop(m)).message]).toEqual(expected[i]);
+    }
+    for (const [n, k] of [[0, 1], [3, 0], [0, 0], [2, 5]]) [dropWarningWords(n, k), dropDoneWords(n, k)].forEach((text) => expect(text).toMatch(/^[А-ЯЁ][^A-Za-z_{}]+\.$/));
   });
 });
 
