@@ -6,7 +6,12 @@
   ],
   "frozenDigest": "c513df424d2ccefd0500d4e68578d043c42464b36af4b5f9d73a58bdedc97fd7",
   "magistral": "recording-sessions",
-  "swallow": null,
+  "swallow": {
+    "draftDigest": "21053ea754ef58fa4a927d098df70f2a9ca333e540bb600acec5f605489612dc",
+    "draftFile": "docs/comms/drafts/swallow-day-2026-12-04.md",
+    "ownerAck": true,
+    "day": "2026-12-04"
+  },
   "day": "2026-12-04",
   "magistralChosenAt": "2026-12-04",
   "magistralAuthor": "human",
