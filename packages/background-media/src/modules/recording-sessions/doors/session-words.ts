@@ -53,14 +53,15 @@ export const RESOLVE_WORDS = {
   drop_repeated: 'Эти записи уже удалены или сессия уже не на паузе. Ничего не удалено повторно.',
   drop_wrong_pause: 'Сейчас удалять нечего: сессия не на паузе «нет места».',
   drop_nothing: 'Удалять нечего: сессия завершится сама при ближайшей проверке.',
+  drop_busy: 'Сейчас сессию проверяет система. Повторите через минуту — ничего не удалено.',
 } as const;
 /** Ручной выход «Удалить не поместившиеся» (M3 П10; бриф Ожегова + закрытие ведущей 04.12): ноль — не предмет, строки нет. */
 const pinnedLine = (m: number) => (m > 0 ? `Помеченные записи (${m}) останутся в буфере — перенесите их в библиотеку сами, когда освободите место.` : null);
 const dropWords = (n: number, m: number, first: string) => [n > 0 ? first : null, pinnedLine(m)].filter(Boolean).join(' ') || RESOLVE_WORDS.drop_nothing;
 /** До нажатия: числа на момент показа, «до N» — удаление перепроверяет пометку под замком. Одно «безвозвратно». */
 export const dropWarningWords = (n: number, m: number) => dropWords(n, m, `Не поместившиеся записи (до ${n}) будут удалены безвозвратно.`);
-/** После нажатия ничего ещё не удалено: удаляет закрытие при ближайшей проверке. */
-export const dropDoneWords = (n: number, m: number) => dropWords(n, m, `Не поместившиеся записи (${n}) будут удалены при ближайшей проверке, после этого сессия завершится сама.`);
+/** После нажатия ничего ещё не удалено: удаляет закрытие при ближайшей проверке; «до N» — пометка перепроверяется под замком. */
+export const dropDoneWords = (n: number, m: number) => dropWords(n, m, `Не поместившиеся записи (до ${n}) будут удалены при ближайшей проверке, после этого сессия завершится сама.`);
 export interface SessionCodes { state: string; pauseReason?: string | null; closeReason?: string | null; selectionMode?: string | null }
 /** Фраза по кодам сессии; `unknown` — коды без фразы (`вид:код`), их дверь пишет в журнал. */
 export function describeSession(s: SessionCodes): { message: string; unknown: string[] } {

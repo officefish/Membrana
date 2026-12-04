@@ -30,7 +30,7 @@ const refuse = (reason: ResolveRefusal, message: string = RESOLVE_WORDS[reason])
 const DROP_PHASES: readonly string[] = [CLOSE_PHASE_RING, CLOSE_PHASE_MOVE];
 const DROP_OUTCOME_KEY = 'drop_unplaced';
 const idsOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
-const dropGate = () => Object.assign(new Error('drop_unplaced: ворота не пройдены'), { name: 'DropUnplacedGate' });
+const dropGate = (word: 'drop_repeated' | 'drop_busy' = 'drop_repeated') => Object.assign(new Error('drop_unplaced: ворота не пройдены'), { name: 'DropUnplacedGate', word });
 
 /** Расклад задания по буферу — журналу состояния: «ещё в буфере» = не поместились; помеченный выбранный — помеченный. */
 async function splitUnplaced(db: Pick<Prisma.TransactionClient, 'sample'>, deviceId: string, job: Pick<RecordingSessionCloseJob, 'selectedIds' | 'pinnedIds'> | null) {
@@ -141,7 +141,8 @@ export class RecordingSessionDoorsService {
       const counts = await this.prisma.$transaction(async (tx) => {
         const job = await tx.recordingSessionCloseJob.findUnique({ where: { sessionId: s.id } });
         const leaseFree = job !== null && (job.leaseUntil === null || job.leaseUntil.getTime() < now.getTime());
-        if (!job || !leaseFree || !DROP_PHASES.includes(job.phase) || !Array.isArray(job.storageRefs)) throw dropGate();
+        if (job && !leaseFree) throw dropGate('drop_busy'); // сессию прямо сейчас проверяет исполнитель закрытия
+        if (!job || !DROP_PHASES.includes(job.phase) || !Array.isArray(job.storageRefs)) throw dropGate();
         const split = await splitUnplaced(tx, s.deviceId, job);
         const refs = job.storageRefs as Prisma.InputJsonValue[];
         const storageRefs = [...refs, ...split.drop.filter((d) => !refs.some((r) => (r as { id?: unknown } | null)?.id === d.id))];
@@ -155,7 +156,7 @@ export class RecordingSessionDoorsService {
       });
       return { ok: true, effect: 'unplaced_dropped', message: dropDoneWords(counts.n, counts.m) };
     } catch (error) {
-      if (error instanceof Error && error.name === 'DropUnplacedGate') return refuse('wrong_state', RESOLVE_WORDS.drop_repeated);
+      if (error instanceof Error && error.name === 'DropUnplacedGate') return refuse('wrong_state', RESOLVE_WORDS[(error as Error & { word: 'drop_repeated' | 'drop_busy' }).word]);
       throw error;
     }
   }
