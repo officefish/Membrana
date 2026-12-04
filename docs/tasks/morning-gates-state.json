@@ -6,24 +6,12 @@
   ],
   "frozenDigest": "c513df424d2ccefd0500d4e68578d043c42464b36af4b5f9d73a58bdedc97fd7",
   "magistral": "recording-sessions",
-  "swallow": {
-    "draftDigest": "dc80cf117edcf43ab66d48b0cddd74574a84b4c1f1428f83fcf11e03c5dfc99b",
-    "draftFile": "docs/comms/drafts/swallow-evening-2026-12-03.md",
-    "ownerAck": true,
-    "day": "2026-12-03",
-    "claimsProbe": {
-      "verdict": "soft",
-      "protocol": "docs/seanses/team-evening-feedback-2026-12-03.md",
-      "sha": "401d5e11f2ca",
-      "at": "2026-12-03T15:28:46.841Z"
-    },
-    "gate": "evening:partner-swallow"
-  },
-  "day": "2026-12-03",
-  "magistralChosenAt": "2026-12-03",
+  "swallow": null,
+  "day": "2026-12-04",
+  "magistralChosenAt": "2026-12-04",
   "magistralAuthor": "human",
   "magistralManual": {
-    "at": "2026-12-03",
+    "at": "2026-12-04",
     "chosen": "recording-sessions",
     "snapshotDigest": "c513df424d2ccefd0500d4e68578d043c42464b36af4b5f9d73a58bdedc97fd7",
     "inSnapshot": false
