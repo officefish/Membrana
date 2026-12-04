@@ -72,6 +72,7 @@
 | day-memo-2026-11-21 | изъятие | DAY_MEMO 2026-11-21: факты={"commits":18,"evidence":0,"crystals":0,"d… | `local:docs/memos/2026-11-21.md` | `850e55ccb886…` | 25985 |
 | day-memo-2026-12-02 | изъятие | DAY_MEMO 2026-12-02: факты={"commits":15,"evidence":0,"crystals":0,"d… | `local:docs/memos/2026-12-02.md` | `2fe4fb6f6492…` | 4621 |
 | day-memo-2026-12-03 | изъятие | DAY_MEMO 2026-12-03: факты={"commits":3,"evidence":0,"crystals":0,"de… | `local:docs/memos/2026-12-03.md` | `9412fa5a157f…` | 1943 |
+| day-memo-2026-12-04 | изъятие | DAY_MEMO 2026-12-04: факты={"commits":12,"evidence":0,"crystals":0,"d… | `local:docs/memos/2026-12-04.md` | `d6c66ff1ce78…` | 3766 |
 | env-symlink-probe-2026-08-11 | поступление | Решение владельца 11.08: DoD-пункт typecheck карточки fix-node-module… | `local:docs/evidence/env-symlink-probe-2026-08-11.json` | `33ee29b44e38…` | 710 |
 | ozon-receipt-3765-field-kit-r2 | поступление | Поправка P2 (ревью 27.07): суперсидит ozon-receipt-3765-field-kit — т… | `local:docs/evidence/store/ozon-receipt-3765.pdf` | `73942c47fa6e…` | 46551 |
 

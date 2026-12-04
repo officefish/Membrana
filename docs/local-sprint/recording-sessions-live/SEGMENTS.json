@@ -1,0 +1,15 @@
+{
+  "schema": "sprint-segments/1",
+  "sprintId": "recording-sessions-live",
+  "measuredAt": "2026-12-04T19:00:00+03:00",
+  "note": "Замер — additions+deletions PR блока по GitHub (код вместе с тестами), один PR на блок: t1a #2770; t1b #2771; v1 #2772; v2a #2773; v2b #2774; v3 #2775; v4 #2776. Правки после ревью вошли в тот же PR.",
+  "segments": [
+    { "cutBlockId": "t1a-postgres-folder-lock", "changedLines": 237 },
+    { "cutBlockId": "t1b-postgres-pin-race", "changedLines": 198 },
+    { "cutBlockId": "v1-move-phase", "changedLines": 316 },
+    { "cutBlockId": "v2a-delete-rows", "changedLines": 296 },
+    { "cutBlockId": "v2b-delete-files", "changedLines": 251 },
+    { "cutBlockId": "v3-verify-phase", "changedLines": 276 },
+    { "cutBlockId": "v4-drop-unplaced", "changedLines": 173 }
+  ]
+}
