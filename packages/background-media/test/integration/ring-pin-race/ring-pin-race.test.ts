@@ -39,6 +39,9 @@ describe.skipIf(!URL_)('гонка «пометка против сноса» н
     b = new PrismaClient({ datasourceUrl: one(URL_!) });
     c = new PrismaClient({ datasourceUrl: one(URL_!), transactionOptions: TX });
     obs = new PrismaClient({ datasourceUrl: URL_ });
+    // isolationLevel не задаём: боевой снос берёт умолчание базы, и проверять надо его, а не подставленный уровень.
+    const [row] = await a.$queryRaw<{ default_transaction_isolation: string }[]>`SHOW default_transaction_isolation`;
+    expect(row?.default_transaction_isolation, 'зубы гонки написаны под READ COMMITTED: смена умолчания стенда обязана краснеть').toBe('read committed');
   });
   afterAll(async () => {
     for (const deviceId of devices) {
@@ -111,7 +114,8 @@ describe.skipIf(!URL_)('гонка «пометка против сноса» н
       await waitUntilBlocked(await Promise.race([aPidP, ev.then(() => Promise.reject(new Error('снос прошёл, не дойдя до порта')))]), cPid);
       release();
       await cTx;
-      expect(await ev).toEqual({ result: 'skipped_pinned' });
+      const { result } = (await ev) as { result: string }; // исход — узнаваемым текстом: мутант краснеет на нём, а не по чужой причине
+      if (result !== 'skipped_pinned') throw new Error(`исход сноса ${result}, ожидался skipped_pinned`);
     } finally {
       release(); // C не бросаем висеть ни на зелёном, ни на красном пути
       await cTx.catch(() => undefined);
@@ -158,8 +162,7 @@ describe.skipIf(!URL_)('гонка «пометка против сноса» н
     }
     const outcome = (await late)!;
     expect(outcome.ok).toBe(false);
-    const err = (outcome as { error: { code?: string; name?: string } }).error;
-    expect(err.code === 'P2025' || err.name === 'NotFoundException').toBe(true);
+    expect((outcome as { error: { code?: string } }).error.code).toBe('P2025');
     expect(await folderSamples(s)).toBe(0);
     expect(await folderAlive(s)).toBe(0);
     expect(await obs.sample.count({ where: { id: s.sampleId } })).toBe(0);
@@ -189,10 +192,10 @@ describe.skipIf(!URL_)('гонка «пометка против сноса» н
   };
 
   it('мутант (m1) «пробы без FOR UPDATE»: зуб (C) краснеет', async () => {
-    await expect(lockControl(m1NoSampleLock)).rejects.toThrow();
+    await expect(lockControl(m1NoSampleLock)).rejects.toThrow(/^исход сноса evicted, ожидался skipped_pinned$/u);
   });
 
   it('мутант (m2) «прочитано до замка, возвращено старое»: зуб (C) краснеет', async () => {
-    await expect(lockControl(m2ReadBeforeLock)).rejects.toThrow();
+    await expect(lockControl(m2ReadBeforeLock)).rejects.toThrow(/^исход сноса evicted, ожидался skipped_pinned$/u);
   });
 });
