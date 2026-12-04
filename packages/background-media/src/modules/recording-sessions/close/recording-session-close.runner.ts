@@ -21,7 +21,7 @@ import { decideAfterAttempt, isDue, type RetryPolicyJobStatus } from '../../down
 import { buildRankedOrder, measuredSetOf } from '../../downgrade-archive/ranked-order';
 import { CLOSE_JOB_LEASE_MS, PAUSE_AWAITING_RELEASE, RecordingSessionLifecycleService, type SessionPolicySnapshot } from '../lifecycle/recording-session-lifecycle.service';
 import { bindCloseRunner } from './close-entry-points';
-import { pickSelection, remainderOf, splitSessionBuffer } from './session-close-plan';
+import { pickSelection, remainderOf, sessionLowerBound, splitSessionBuffer } from './session-close-plan';
 
 // ESM-пакеты из CJS-сервера — только динамическим импортом (тот же приём, что у понижения тарифа).
 const loadHandlers = () => import('@membrana/plugin-handlers');
@@ -128,11 +128,13 @@ export class RecordingSessionCloseRunner implements OnModuleInit {
     if (!closedAt) throw new Error('у сессии в паузе нет границы closedAt');
     if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || !handlers.isChartListCriterion(criterion)) throw new Error('снимок политики сессии не читается: объём или критерий');
     const previous = await this.prisma.recordingSession.findFirst({ where: { deviceId, seq: { lt: session.seq } }, orderBy: { seq: 'desc' }, select: { closedAt: true } });
+    // Повторное включение после закрытия предыдущей сдвигает границу: записи «при выключенных» — не кандидаты (слово владельца 03.12).
+    const device = await this.prisma.device.findUnique({ where: { id: deviceId }, select: { sessionEnabledAt: true } });
     const where = { deviceId, collectionId: BUFFER_COLLECTION_ID, createdAt: { lte: closedAt } };
     const rows = await this.prisma.sample.findMany({ where, select: { id: true, createdAt: true, storageRef: true, notes: true, label: true }, orderBy: { id: 'asc' } });
     // «Помеченные» — тот же предикат, что у уборки и понижения тарифа; он читает только заметку и метку.
     const buffer = rows.map((r) => ({ id: r.id, createdAt: r.createdAt, storageRef: r.storageRef, pinned: core.isPinnedByHuman({ notes: r.notes ?? undefined, label: r.label } as unknown as MediaSample) }));
-    const { scope, pinned, candidates } = splitSessionBuffer(buffer, { lowerBound: previous?.closedAt ?? session.startedAt, closedAt });
+    const { scope, pinned, candidates } = splitSessionBuffer(buffer, { lowerBound: sessionLowerBound(previous?.closedAt, device?.sessionEnabledAt, session.startedAt), closedAt });
     // Пустое окно измерителю не подаётся: это пустая выборка, а не отказ `empty-set`.
     const reader = prismaSampleReader(this.prisma, this.blobs, handlers.sha256Hex);
     const outcome = candidates.length > 0 ? await handlers.measureSampleSet({ reader }, deviceId, BUFFER_COLLECTION_ID, candidates.map((r) => r.id)) : null;

@@ -9,6 +9,8 @@
  * оба зуба «пустой набор кандидатов»; положить в строку остатка `createdAt` → «форма снимка остатка».
  * Проверочный проход (порчи и их красные зубы — в описании PR): отказ без транзакции, лечение пары выключено,
  * объём `0` принят, запись сессии после проигранной гонки, счёт попыток из копии до лиза, текст ошибки в задании.
+ * Повторное включение (слово владельца 03.12): граница всегда `closedAt` предыдущей → «нижняя граница окна» и
+ * «записи при выключенных сессиях».
  */
 import 'reflect-metadata';
 
@@ -36,7 +38,7 @@ vi.mock('@membrana/plugin-handlers', async (orig) => {
 import { RecordingSessionLifecycleService } from '../lifecycle/recording-session-lifecycle.service';
 import { bindCloseRunner, runPendingCloseJobs } from './close-entry-points';
 import { RecordingSessionCloseRunner } from './recording-session-close.runner';
-import { pickSelection, remainderOf, splitSessionBuffer, type BufferRow } from './session-close-plan';
+import { pickSelection, remainderOf, sessionLowerBound, splitSessionBuffer, type BufferRow } from './session-close-plan';
 
 type Row = Record<string, unknown>;
 const T = (minutes: number) => new Date(Date.UTC(2026, 11, 2, 8, minutes));
@@ -78,7 +80,7 @@ const firstBuffer = () => [
   smp('a', T(10)), smp('b', T(20)), smp('c', T(30)), smp('d', T(40)), smp('lab', T(50), { label: 'drone' }), smp('edge', T(60)), smp('pause', T(61)),
 ];
 
-function make(o: { sessions: Row[]; jobs: Row[]; samples: Row[]; live?: boolean }) {
+function make(o: { sessions: Row[]; jobs: Row[]; samples: Row[]; live?: boolean; devices?: Row[] }) {
   const noWrite = () => ({ create: vi.fn(), createMany: vi.fn(), update: vi.fn(), updateMany: vi.fn(), upsert: vi.fn(), delete: vi.fn(), deleteMany: vi.fn() });
   const [sampleWriters, collection] = [noWrite(), noWrite()];
   const sample = { ...sampleWriters, findMany: table(o.samples).findMany };
@@ -92,7 +94,7 @@ function make(o: { sessions: Row[]; jobs: Row[]; samples: Row[]; live?: boolean 
       throw error;
     }
   });
-  const prisma = { recordingSession: table(o.sessions), recordingSessionCloseJob: table(o.jobs), sample, collection, device: { findMany: vi.fn(async () => []) }, $transaction };
+  const prisma = { recordingSession: table(o.sessions), recordingSessionCloseJob: table(o.jobs), sample, collection, device: { findMany: vi.fn(async () => []), findUnique: table(o.devices ?? []).findUnique }, $transaction };
   const lifecycle = new RecordingSessionLifecycleService(prisma as never);
   const runner = new RecordingSessionCloseRunner(prisma as never, {} as never, lifecycle, { SESSION_PURGE_LIVE_ENABLED: o.live === true });
   const sampleWrites = () => [...Object.values(sampleWriters), ...Object.values(collection)].reduce((n, f) => n + f.mock.calls.length, 0);
@@ -129,6 +131,14 @@ describe('окно, помеченные, остаток, выборка — ч�
     const refused = { kind: 'measure-refused' as const, reason: 'nothing-decodable' as const, detail: 'x' };
     expect(pickSelection(rows, refused, 2)).toEqual({ selectedIds: ['d', 'c'], selectionMode: 'unmeasured' });
   });
+
+  it('нижняя граница окна: повторное включение после закрытия предыдущей — отметка включения; иначе closedAt предыдущей', () => {
+    expect(sessionLowerBound(T(0), T(2), T(3))).toEqual(T(2)); // выключали после T(0), включили в T(2)
+    expect(sessionLowerBound(T(60), T(-10), T(70))).toEqual(T(60)); // подряд: включены раньше закрытия предыдущей
+    expect(sessionLowerBound(null, T(0), T(0))).toEqual(T(0)); // первая сессия
+    expect(sessionLowerBound(T(60), null, T(70))).toEqual(T(60)); // отметки нет
+    expect(sessionLowerBound(T(60), T(100), T(70))).toEqual(T(60)); // включение уже после старта этой сессии окно не двигает
+  });
 });
 
 describe('исполнитель: сухой ход первой сессии', () => {
@@ -164,9 +174,19 @@ describe('исполнитель: сухой ход первой сессии', 
   it('вторая сессия: нижняя граница — closedAt предыдущей, а не свой startedAt', async () => {
     measure.loud = { gap: 3, in: 2 };
     const sessions = [sess('s1', 1, { state: 'closed', pauseReason: null }), sess('s2', 2, { startedAt: T(70), closedAt: T(120) })];
-    const w = make({ sessions, jobs: [job('s2')], samples: [smp('prevEdge', T(60)), smp('gap', T(65)), smp('in', T(80)), smp('pause', T(121))] });
+    // Сессии подряд: включены задолго до закрытия предыдущей — запись паузы после её закрытия остаётся кандидатом.
+    const w = make({ sessions, jobs: [job('s2')], devices: [{ id: 'dev', sessionEnabledAt: T(-10) }], samples: [smp('prevEdge', T(60)), smp('gap', T(65)), smp('in', T(80)), smp('pause', T(121))] });
     await w.runner.runPendingCloseJobs(T(130));
     expect(w.jobs[0]).toMatchObject({ selectedIds: ['gap', 'in'], storageRefs: [ref('prevEdge')] });
+  });
+
+  it('записи при выключенных сессиях: не кандидаты, уходят в остаток; помеченная — в помеченные', async () => {
+    measure.loud = { off: 9, in: 2 }; // запись «при выключенных» громче — по старой границе заняла бы место
+    const sessions = [sess('s1', 1, { state: 'closed', pauseReason: null }), sess('s2', 2, { startedAt: T(70), closedAt: T(120), policySnapshot: { ...POLICY, selectionLimit: 1 } })];
+    const samples = [smp('off', T(65)), smp('offKeep', T(66), { notes: 'не удалять' }), smp('in', T(80))];
+    const w = make({ sessions, jobs: [job('s2')], devices: [{ id: 'dev', sessionEnabledAt: T(70) }], samples });
+    await w.runner.runPendingCloseJobs(T(130));
+    expect(w.jobs[0]).toMatchObject({ selectedIds: ['in'], pinnedIds: ['offKeep'], storageRefs: [ref('off')] });
   });
 
   it.each([
