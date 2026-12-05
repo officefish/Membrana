@@ -142,3 +142,4 @@
 {"ts":"2026-12-03T08:13:48.169Z","kind":"swallow","file":"docs/comms/drafts/swallow-day-2026-12-03.md","sha256":"69d89610f372c8c0ce0eb3ecf98cbc354ad85e9c27f84742d9f90ea1d4689553","sent":true,"office_response":{"sent":true}}
 {"ts":"2026-12-03T15:40:06.176Z","kind":"swallow","file":"docs/comms/drafts/swallow-evening-2026-12-03.md","sha256":"dc80cf117edcf43ab66d48b0cddd74574a84b4c1f1428f83fcf11e03c5dfc99b","sent":true,"office_response":{"sent":true}}
 {"ts":"2026-12-05T06:09:54.451Z","kind":"swallow","file":"docs/comms/drafts/swallow-evening-2026-12-04.md","sha256":"286018ada82c8c2858d12e1ae994c3ad3d872f37b2aeb8feb156757e3e8bcb91","sent":true,"office_response":{"sent":true}}
+{"ts":"2026-12-04T07:32:22.227Z","kind":"swallow","file":"docs/comms/drafts/swallow-day-2026-12-04.md","sha256":"21053ea754ef58fa4a927d098df70f2a9ca333e540bb600acec5f605489612dc","sent":true,"office_response":{"sent":true}}

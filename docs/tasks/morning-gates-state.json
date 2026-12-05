@@ -11,7 +11,13 @@
     "draftDigest": "286018ada82c8c2858d12e1ae994c3ad3d872f37b2aeb8feb156757e3e8bcb91",
     "draftFile": "docs/comms/drafts/swallow-evening-2026-12-04.md",
     "ownerAck": true,
-    "day": "2026-12-05"
+    "day": "2026-12-05",
+    "claimsProbe": {
+      "verdict": "hard",
+      "protocol": "docs/seanses/team-evening-feedback-2026-12-04.md",
+      "sha": "4885bc81ec79",
+      "at": "2026-12-04T20:05:56.590Z"
+    }
   },
   "day": "2026-12-04",
   "magistralChosenAt": "2026-12-04",
