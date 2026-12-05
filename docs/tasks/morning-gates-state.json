@@ -6,7 +6,13 @@
   ],
   "frozenDigest": "c513df424d2ccefd0500d4e68578d043c42464b36af4b5f9d73a58bdedc97fd7",
   "magistral": "recording-sessions",
-  "swallow": null,
+  "swallow": {
+    "gate": "evening:partner-swallow",
+    "draftDigest": "286018ada82c8c2858d12e1ae994c3ad3d872f37b2aeb8feb156757e3e8bcb91",
+    "draftFile": "docs/comms/drafts/swallow-evening-2026-12-04.md",
+    "ownerAck": true,
+    "day": "2026-12-05"
+  },
   "day": "2026-12-04",
   "magistralChosenAt": "2026-12-04",
   "magistralAuthor": "human",
